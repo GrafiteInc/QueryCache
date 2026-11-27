@@ -21,17 +21,43 @@ trait QueryCacheable
     use PivotEventTrait;
 
     /**
-     * Boot the trait.
+     * Boot the trait. Named for Laravel's trait-boot convention so a model's
+     * own booted() method cannot silently replace it.
+     *
+     * Model::observe() instantiates the model, which is not allowed while it
+     * is booting, so the observer's handlers are registered directly instead.
      *
      * @return void
      */
-    public static function booted()
+    public static function bootQueryCacheable()
     {
-        if (config('query-cache.flush_on_update')) {
-            static::observe(
-                static::getFlushQueryCacheObserver()
-            );
+        if (! config('query-cache.flush_on_update')) {
+            return;
         }
+
+        $observer = static::getFlushQueryCacheObserver();
+
+        foreach (static::queryCacheObservableEvents() as $event) {
+            if (method_exists($observer, $event)) {
+                static::registerModelEvent($event, $observer.'@'.$event);
+            }
+        }
+    }
+
+    /**
+     * Every model event an invalidation observer may handle.
+     *
+     * @return array<int, string>
+     */
+    protected static function queryCacheObservableEvents(): array
+    {
+        return [
+            'retrieved', 'creating', 'created', 'updating', 'updated',
+            'saving', 'saved', 'deleting', 'deleted', 'trashed',
+            'forceDeleting', 'forceDeleted', 'restoring', 'restored', 'replicating',
+            'pivotAttaching', 'pivotAttached', 'pivotDetaching', 'pivotDetached',
+            'pivotUpdating', 'pivotUpdated',
+        ];
     }
 
     /**
