@@ -86,4 +86,44 @@ class FlushCacheOnUpdatePivotTest extends TestCase
 
         $this->assertEquals(0, $storedRoles->count());
     }
+
+    public function test_sync_reads_the_current_pivot_rows_not_a_cached_copy()
+    {
+        $user = factory(User::class)->create();
+        [$first, $second] = factory(Role::class, 2)->create();
+
+        foreach ([$first, $second, $first, $second] as $role) {
+            $user->roles()->sync([$role->id]);
+
+            $this->assertSame([$role->id], DB::table('role_user')->where('user_id', $user->id)->pluck('role_id')->map(fn ($id) => (int) $id)->all());
+        }
+    }
+
+    public function test_sync_without_detaching_does_not_attach_a_role_twice()
+    {
+        $user = factory(User::class)->create();
+        $role = factory(Role::class)->create();
+
+        $user->roles()->syncWithoutDetaching([$role->id]);
+        $user->roles()->syncWithoutDetaching([$role->id]);
+
+        $this->assertSame(1, DB::table('role_user')->count());
+    }
+
+    public function test_toggle_reads_the_current_pivot_rows()
+    {
+        $user = factory(User::class)->create();
+        $role = factory(Role::class)->create();
+
+        $user->roles()->toggle([$role->id]);
+        $user->roles()->toggle([$role->id]);
+        $user->roles()->toggle([$role->id]);
+
+        $this->assertSame(1, DB::table('role_user')->count());
+    }
+
+    public function test_pivot_statements_are_not_cached()
+    {
+        $this->assertTrue((new User)->roles()->newPivotStatement()->shouldAvoidCache());
+    }
 }

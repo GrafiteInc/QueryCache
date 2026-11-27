@@ -17,6 +17,25 @@ class Builder extends IlluminateBuilder
     }
 
     /**
+     * Get a new instance of the query builder, keeping this query's cache settings.
+     *
+     * Without them a derived query (a relation's pivot statement, for example) is
+     * cached with no tags, so no model event can ever flush it.
+     *
+     * @return static
+     */
+    public function newQuery()
+    {
+        $query = parent::newQuery();
+
+        $query->cacheBaseTags = $this->cacheBaseTags;
+        $query->cacheFor = $this->cacheFor;
+        $query->avoidCache = $this->avoidCache;
+
+        return $query;
+    }
+
+    /**
      * {@inheritdoc}
      */
     public function useWritePdo()

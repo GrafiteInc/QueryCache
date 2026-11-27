@@ -4,9 +4,31 @@ namespace Grafite\QueryCache\Traits;
 
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Query\Builder;
 
 trait FiresPivotEventsTrait
 {
+    /**
+     * Get a new plain query builder for the pivot table.
+     *
+     * Pivot statements back sync(), toggle(), syncWithoutDetaching(), detach() and
+     * updateExistingPivot(), which read the current rows to decide what to write.
+     * They always go to the database, so a cached copy never causes a duplicate
+     * insert or a missed detach.
+     *
+     * @return Builder
+     */
+    public function newPivotStatement()
+    {
+        $query = parent::newPivotStatement();
+
+        if (method_exists($query, 'dontCache')) {
+            $query->dontCache();
+        }
+
+        return $query;
+    }
+
     /**
      * Attach a model to the parent.
      *

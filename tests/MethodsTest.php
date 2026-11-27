@@ -84,4 +84,30 @@ class MethodsTest extends TestCase
             ? $this->assertNotNull($cache)
             : $this->assertNull($cache);
     }
+
+    public function test_new_query_keeps_the_cache_settings()
+    {
+        $baseTag = 'Grafite\QueryCache\Test\Models\Post';
+
+        $query = Post::cacheFor(60)->getQuery()->newQuery();
+        $this->assertSame([$baseTag], $query->getCacheTags());
+        $this->assertSame(60, $query->getCacheFor());
+        $this->assertFalse($query->shouldAvoidCache());
+
+        $this->assertTrue(Post::dontCache()->getQuery()->newQuery()->shouldAvoidCache());
+    }
+
+    public function test_a_derived_query_is_flushed_with_its_model()
+    {
+        $post = factory(Post::class)->create();
+
+        $count = fn () => (new Post)->newQuery()->getQuery()->newQuery()->from('posts')->get()->count();
+
+        $this->assertSame(1, $count());
+
+        Post::flushQueryCache();
+        factory(Post::class)->create();
+
+        $this->assertSame(2, $count());
+    }
 }
