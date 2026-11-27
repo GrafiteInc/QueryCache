@@ -22,8 +22,21 @@ return [
     // is evicted once reached so long-running processes stay bounded.
     'memoize_limit' => env('QUERY_CACHE_MEMOIZE_LIMIT', 1000),
 
+    // Results with more rows than this are never memoized, so chunk()/lazy()
+    // pages and other bulk reads do not pile up in memory. 0 disables the cap.
+    'memoize_max_rows' => env('QUERY_CACHE_MEMOIZE_MAX_ROWS', 500),
+
     // Bypass the cache for queries run inside a database transaction (they
     // may see uncommitted data) and defer cache flushes until commit, so many
     // writes in one transaction share a single flush.
     'skip_in_transactions' => env('QUERY_CACHE_SKIP_IN_TRANSACTIONS', true),
+
+    // How a model write invalidates its cached queries:
+    //  - "tags":      cache tags. On Redis a flush deletes every cached query for
+    //                 the tag; stores without tags flush the ENTIRE cache store.
+    //  - "versioned": each tag has a version that is part of every cache key, so
+    //                 a flush just bumps the version (O(1) on any store). Old
+    //                 entries expire with their TTL; cacheForever() is capped
+    //                 at "ttl" in this mode.
+    'invalidation' => env('QUERY_CACHE_INVALIDATION', 'tags'),
 ];

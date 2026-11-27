@@ -44,7 +44,29 @@ Queries run inside a database transaction bypass the cache, since they may see u
 
 ### Memoization limit
 
-Repeated identical queries within a request are served from memory. `memoize_limit` (`QUERY_CACHE_MEMOIZE_LIMIT`, default `1000`) caps how many results are held, evicting the oldest first, so long-running commands stay bounded.
+Repeated identical queries within a request are served from memory. `memoize_limit` (`QUERY_CACHE_MEMOIZE_LIMIT`, default `1000`) caps how many results are held, evicting the oldest first, so long-running commands stay bounded. Results with more than `memoize_max_rows` (`QUERY_CACHE_MEMOIZE_MAX_ROWS`, default `500`) rows are not memoized. A model write only forgets the memoized results for that model's tags.
+
+### Bulk reads
+
+`chunk()`, `chunkById()`, `lazy()` and `each()` run one `get()` per page, so each page gets written to the cache. Skip the cache for bulk iteration:
+
+```php
+Post::dontCache()->chunk(1000, function ($posts) {
+    // ...
+});
+```
+
+`pluck()` and `exists()` / `doesntExist()` are cached like `get()`.
+
+### Invalidation mode
+
+By default (`'invalidation' => 'tags'`), a model write flushes its cache tag. On Redis that deletes every cached query for the model, so the cost grows with the number of cached queries. On stores without tags (`file`, `database`) it flushes the **entire** cache store.
+
+Set `QUERY_CACHE_INVALIDATION=versioned` to give each tag a version that is part of every cache key instead. A write just bumps the version, which is O(1) on any store and never touches unrelated cache entries. Tradeoffs:
+
+- The first query for a tag in each request does one extra cache read for its version.
+- Superseded entries aren't deleted. They expire with their TTL, and `cacheForever()` is capped at `ttl` in this mode. On Redis, use an LRU `maxmemory-policy`.
+- `Cache::tags([...])->flush()` has no effect on query cache entries. Use `Model::flushQueryCache()` instead.
 
 ### Upgrading
 

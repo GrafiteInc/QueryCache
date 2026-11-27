@@ -37,6 +37,29 @@ class QueryCacheManager
     protected array $memo = [];
 
     /**
+     * Memoized keys indexed by tag, so a flush only forgets the results it
+     * actually invalidates. Untagged results live under the "*" bucket.
+     *
+     * @var array<string, array<string, true>>
+     */
+    protected array $memoTags = [];
+
+    /**
+     * The tags each memoized key was stored under, so eviction can keep the
+     * tag index in step with the store.
+     *
+     * @var array<string, array<int, string>>
+     */
+    protected array $memoKeyTags = [];
+
+    /**
+     * Tag versions resolved during this request (versioned invalidation).
+     *
+     * @var array<string, string>
+     */
+    protected array $versions = [];
+
+    /**
      * Tags waiting for a transaction commit, keyed by connection name.
      *
      * @var array<string, array<string, true>>
@@ -54,8 +77,18 @@ class QueryCacheManager
             'prevent_stampede' => false,
             'memoize' => true,
             'memoize_limit' => 1000,
+            'memoize_max_rows' => 500,
             'skip_in_transactions' => true,
+            'invalidation' => 'tags',
         ];
+    }
+
+    /**
+     * Determine whether invalidation uses versioned keys instead of cache tags.
+     */
+    public function versioned(): bool
+    {
+        return $this->config['invalidation'] === 'versioned';
     }
 
     /**
@@ -97,31 +130,68 @@ class QueryCacheManager
 
     /**
      * Memoize a result, evicting the oldest entry once the limit is reached
-     * so long-running processes cannot grow the store without bound.
+     * so long-running processes cannot grow the store without bound. Large
+     * results (chunk() pages, for example) are not memoized at all.
      *
      * @param  mixed  $value
      */
-    public function memoPut(string $key, $value): void
+    public function memoPut(string $key, $value, array $tags = []): void
     {
         if (! $this->config['memoize']) {
+            return;
+        }
+
+        $maxRows = (int) $this->config['memoize_max_rows'];
+
+        if ($maxRows > 0 && is_countable($value) && count($value) > $maxRows) {
             return;
         }
 
         $limit = (int) $this->config['memoize_limit'];
 
         if ($limit > 0 && count($this->memo) >= $limit && ! array_key_exists($key, $this->memo)) {
-            unset($this->memo[array_key_first($this->memo)]);
+            $this->memoForget(array_key_first($this->memo));
         }
 
         $this->memo[$key] = $value;
+        $this->memoKeyTags[$key] = $tags = $tags ?: ['*'];
+
+        foreach ($tags as $tag) {
+            $this->memoTags[$tag][$key] = true;
+        }
     }
 
     /**
-     * Forget every memoized result.
+     * Forget a single memoized result and its tag index entries.
      */
-    public function memoFlush(): void
+    protected function memoForget(string $key): void
     {
-        $this->memo = [];
+        foreach ($this->memoKeyTags[$key] ?? [] as $tag) {
+            unset($this->memoTags[$tag][$key]);
+        }
+
+        unset($this->memo[$key], $this->memoKeyTags[$key]);
+    }
+
+    /**
+     * Forget memoized results. With tags, only results stored under those
+     * tags (and untagged results) are forgotten; without, everything is.
+     */
+    public function memoFlush(array $tags = []): void
+    {
+        if (! $tags) {
+            $this->memo = [];
+            $this->memoTags = [];
+            $this->memoKeyTags = [];
+
+            return;
+        }
+
+        foreach ([...$tags, '*'] as $tag) {
+            foreach (array_keys($this->memoTags[$tag] ?? []) as $key) {
+                $this->memoForget((string) $key);
+            }
+        }
     }
 
     /**
@@ -135,22 +205,76 @@ class QueryCacheManager
     /**
      * Flush every tag in a single cache operation. Stores that do not support
      * tagging cannot flush selectively, so the entire cache is flushed once.
+     * In versioned mode each tag's version is bumped instead, which is O(1)
+     * on every store and never touches unrelated cache entries.
      */
     public function flush(array $tags): bool
     {
-        $tags = array_values(array_unique($tags));
+        $tags = array_values(array_unique(array_map('strval', $tags)));
 
         if ($tags) {
             $cache = $this->cache();
 
-            $cache->supportsTags()
-                ? $cache->tags($tags)->flush()
-                : $cache->flush();
+            if ($this->versioned()) {
+                foreach ($tags as $tag) {
+                    $cache->forever($this->versionKey($tag), $this->versions[$tag] = $this->newVersion());
+                }
+            } elseif ($cache->supportsTags()) {
+                $cache->tags($tags)->flush();
+            } else {
+                $cache->flush();
+            }
         }
 
-        $this->memoFlush();
+        $this->memoFlush($tags);
 
         return true;
+    }
+
+    /**
+     * Get the current version of each tag, loading any not yet resolved in
+     * this request with a single cache read. A tag with no stored version is
+     * given a fresh random one, so an evicted version key can never revive
+     * entries written under an older version.
+     *
+     * @return array<string, string>
+     */
+    public function tagVersions(array $tags): array
+    {
+        $missing = array_values(array_diff($tags, array_keys($this->versions)));
+
+        if ($missing) {
+            $cache = $this->cache();
+            $stored = $cache->many(array_map(fn ($tag) => $this->versionKey($tag), $missing));
+
+            foreach ($missing as $tag) {
+                $version = $stored[$this->versionKey($tag)] ?? null;
+
+                if (is_null($version)) {
+                    $cache->forever($this->versionKey($tag), $version = $this->newVersion());
+                }
+
+                $this->versions[$tag] = (string) $version;
+            }
+        }
+
+        return array_map(fn ($tag) => $this->versions[$tag], $tags);
+    }
+
+    /**
+     * Get the cache key that holds a tag's version.
+     */
+    protected function versionKey(string $tag): string
+    {
+        return $this->config['cache_prefix'].':version:'.$tag;
+    }
+
+    /**
+     * Generate a new, unique tag version.
+     */
+    protected function newVersion(): string
+    {
+        return str_replace('.', '', uniqid('', true));
     }
 
     /**
@@ -160,7 +284,7 @@ class QueryCacheManager
      */
     public function flushAfterCommit(Connection $connection, array $tags): void
     {
-        $this->memoFlush();
+        $this->memoFlush($tags);
 
         $name = $connection->getName();
 
