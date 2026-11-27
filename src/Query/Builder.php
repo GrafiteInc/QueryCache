@@ -2,8 +2,10 @@
 
 namespace Grafite\QueryCache\Query;
 
+use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Query\Builder as IlluminateBuilder;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 
 class Builder extends IlluminateBuilder
 {
@@ -14,6 +16,49 @@ class Builder extends IlluminateBuilder
         return $this->shouldAvoidCache()
             ? parent::get($columns)
             : $this->getFromQueryCache('get', Arr::wrap($columns));
+    }
+
+    /**
+     * Get a collection instance containing the values of a given column.
+     *
+     * Laravel's pluck() runs its select directly rather than through get(), so
+     * it has to be cached here on its own.
+     *
+     * @param  Expression|string  $column
+     * @param  string|null  $key
+     * @return Collection
+     */
+    public function pluck($column, $key = null)
+    {
+        if ($this->shouldAvoidCache()) {
+            return parent::pluck($column, $key);
+        }
+
+        // The SQL alone is "select *" for every pluck, so the plucked column
+        // and key have to be part of the cache key.
+        $appends = serialize([$this->grammar->getValue($column), $this->grammar->getValue($key)]);
+
+        $value = $this->rememberQuery('pluck', fn () => parent::pluck($column, $key), $appends);
+
+        // Hand back a copy so callers cannot mutate the memoized collection.
+        return new Collection($value->all());
+    }
+
+    /**
+     * Determine if any rows exist for the current query.
+     *
+     * Laravel's exists() runs its select directly rather than through get(),
+     * so it has to be cached here on its own.
+     *
+     * @return bool
+     */
+    public function exists()
+    {
+        if ($this->shouldAvoidCache()) {
+            return parent::exists();
+        }
+
+        return (bool) $this->rememberQuery('exists', fn () => parent::exists());
     }
 
     /**

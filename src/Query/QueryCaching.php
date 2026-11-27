@@ -55,7 +55,19 @@ trait QueryCaching
             $this->columns = $columns;
         }
 
-        $key = $this->getCacheKey($method);
+        return $this->rememberQuery($method, $this->getQueryCacheCallback($method, $columns, $id));
+    }
+
+    /**
+     * Resolve a query result through the in-request memo, then the cache
+     * backend, running the callback only on a miss.
+     *
+     * @param  string|null  $appends  Extra key material for methods whose SQL alone is ambiguous.
+     * @return mixed
+     */
+    public function rememberQuery(string $method, Closure $callback, ?string $appends = null)
+    {
+        $key = $this->getCacheKey($method, null, $appends);
 
         // In-request L1 cache: collapse repeated identical queries within a
         // single request into a single backend round-trip.
@@ -65,13 +77,9 @@ trait QueryCaching
             return $manager->memoGet($key);
         }
 
-        $cache = $this->getCache();
-        $callback = $this->getQueryCacheCallback($method, $columns, $id);
-        $time = $this->getCacheFor();
+        $value = $this->rememberInCache($this->getCache(), $key, $this->getCacheFor(), $callback);
 
-        $value = $this->rememberInCache($cache, $key, $time, $callback);
-
-        $manager->memoPut($key, $value);
+        $manager->memoPut($key, $value, $this->getCacheTags());
 
         return $value;
     }
@@ -95,6 +103,13 @@ trait QueryCaching
     protected function rememberInCache($cache, string $key, $time, Closure $callback)
     {
         $forever = ! ($time instanceof DateTime) && $time <= 0;
+
+        // Versioned invalidation leaves superseded entries behind rather than
+        // deleting them, so they must expire on their own.
+        if ($forever && $this->queryCacheManager()->versioned()) {
+            $forever = false;
+            $time = $this->queryCacheManager()->config['ttl'];
+        }
 
         if (! $this->queryCacheManager()->config['prevent_stampede']) {
             return $forever
@@ -173,14 +188,20 @@ trait QueryCaching
     public function getQueryCacheCallback(string $method = 'get', $columns = ['*'], ?string $id = null)
     {
         return function () use ($method, $columns, $id) {
-            // Avoid cache for a first query
+            // Run this one call against the database, then restore the flag so
+            // later calls on the same builder keep using the cache.
+            $previous = $this->avoidCache;
             $this->avoidCache = true;
 
-            if ($method === 'find') {
-                return $this->{$method}($id, $columns);
-            }
+            try {
+                if ($method === 'find') {
+                    return $this->{$method}($id, $columns);
+                }
 
-            return $this->{$method}($columns);
+                return $this->{$method}($columns);
+            } finally {
+                $this->avoidCache = $previous;
+            }
         };
     }
 
@@ -202,6 +223,10 @@ trait QueryCaching
     {
         $key = $this->generatePlainCacheKey($method, $id, $appends);
 
+        if ($this->queryCacheManager()->versioned() && $tags = $this->getCacheTags()) {
+            $key .= '|v:'.implode(',', $this->queryCacheManager()->tagVersions($tags));
+        }
+
         if ($this->shouldUsePlainKey()) {
             return $key;
         }
@@ -215,11 +240,6 @@ trait QueryCaching
     public function generatePlainCacheKey(string $method = 'get', ?string $id = null, ?string $appends = null): string
     {
         $name = $this->connection->getName();
-
-        // Count has no Sql, that's why it can't be used ->toSql()
-        if ($method === 'count') {
-            return $name.$method.$id.serialize($this->getBindings()).$appends;
-        }
 
         return $name.$method.$id.$this->toSql().serialize($this->getBindings()).$appends;
     }
@@ -310,6 +330,11 @@ trait QueryCaching
     public function getCache()
     {
         $cache = $this->getCacheDriver();
+
+        // Versioned invalidation carries the tags in the key itself.
+        if ($this->queryCacheManager()->versioned()) {
+            return $cache;
+        }
 
         $tags = $this->getCacheBaseTags() ?: [];
 

@@ -37,6 +37,11 @@ class MemoBenchmarkTest extends TestCase
     private const FLUSHES = 500;
 
     /**
+     * Number of timed flushes after repopulating the cache.
+     */
+    private const FLUSH_ROUNDS = 20;
+
+    /**
      * Small result set so Eloquent hydration (paid equally by both paths)
      * does not drown out the cache-access cost we are trying to compare.
      */
@@ -105,6 +110,132 @@ class MemoBenchmarkTest extends TestCase
         }
 
         $this->assertTrue(true);
+    }
+
+    /**
+     * Cost of a single model write when the model already has many distinct
+     * cached queries: "tags" deletes every one of them, "versioned" bumps a
+     * single key.
+     */
+    public function test_flush_cost_with_many_cached_queries()
+    {
+        $post = factory(Post::class)->create();
+        $observer = new FlushQueryCacheObserver;
+
+        foreach ($this->availableDrivers() as $driver) {
+            foreach ([100, 1000] as $cached) {
+                $this->header(sprintf('Cache driver: %s   |   %d flushes, %s cached Post queries each',
+                    $driver, self::FLUSH_ROUNDS, number_format($cached)));
+
+                $results = [];
+
+                foreach (['tags', 'versioned'] as $mode) {
+                    $results[$mode] = $this->measureFlushes($driver, $mode, $cached, fn () => $observer->updated($post));
+                }
+
+                $this->report('tags', $results['tags'], $results['tags']);
+                $this->report('versioned', $results['versioned'], $results['tags']);
+                $this->footer();
+            }
+        }
+
+        config()->set('query-cache.invalidation', 'tags');
+
+        $this->assertTrue(true);
+    }
+
+    /**
+     * Read cost on a cold request (fresh memo and versions): versioned mode
+     * pays one extra cache read per tag the first time a request needs it.
+     */
+    public function test_cold_request_read_cost_by_invalidation_mode()
+    {
+        factory(Post::class, self::ROWS)->create();
+
+        foreach ($this->availableDrivers() as $driver) {
+            $this->header(sprintf('Cache driver: %s   |   %s cold-request Post::get() backend hits',
+                $driver, number_format(self::WRITES)));
+
+            $results = [];
+
+            foreach (['tags', 'versioned'] as $mode) {
+                config()->set('query-cache.invalidation', $mode);
+
+                $results[$mode] = $this->measure($driver, self::WRITES, function () {
+                    app()->forgetScopedInstances();
+                    Post::get();
+                }, null, fn () => Post::get());
+            }
+
+            $this->report('tags', $results['tags'], $results['tags']);
+            $this->report('versioned', $results['versioned'], $results['tags']);
+            $this->footer();
+        }
+
+        config()->set('query-cache.invalidation', 'tags');
+
+        $this->assertTrue(true);
+    }
+
+    /**
+     * Repeated reads through one builder instance. Before the avoidCache fix,
+     * every read after the first miss went to the database.
+     */
+    public function test_reused_builder_read_cost()
+    {
+        factory(Post::class, self::ROWS)->create();
+
+        foreach ($this->availableDrivers() as $driver) {
+            $this->header(sprintf('Cache driver: %s   |   %s reads through one reused builder',
+                $driver, number_format(self::READS)));
+
+            $fresh = $this->measure($driver, self::READS, fn () => Post::get(), null, fn () => Post::get());
+
+            $query = Post::query();
+            $reused = $this->measure($driver, self::READS, fn () => $query->get(), null, fn () => $query->get());
+
+            $this->report('fresh builder', $fresh, $fresh);
+            $this->report('reused builder', $reused, $fresh);
+            $this->footer();
+        }
+
+        $this->assertTrue(true);
+    }
+
+    /**
+     * Populate $cached distinct cached queries (untimed), then time one flush;
+     * repeat FLUSH_ROUNDS times.
+     *
+     * @return array{total: float, perCall: float}
+     */
+    private function measureFlushes(string $driver, string $mode, int $cached, callable $flush): array
+    {
+        config()->set('query-cache.cache_driver', $driver);
+        config()->set('query-cache.invalidation', $mode);
+        config()->set('query-cache.memoize', false);
+
+        Cache::store($driver)->flush();
+
+        $totalNs = 0;
+
+        for ($round = 0; $round < self::FLUSH_ROUNDS; $round++) {
+            app()->forgetScopedInstances();
+
+            for ($i = 0; $i < $cached; $i++) {
+                Post::where('id', $i)->get();
+            }
+
+            $start = hrtime(true);
+            $flush();
+            $totalNs += hrtime(true) - $start;
+        }
+
+        config()->set('query-cache.memoize', true);
+
+        return [
+            'total' => $totalNs / 1_000_000,
+            'perCall' => $totalNs / self::FLUSH_ROUNDS / 1_000,
+        ];
     }
 
     /**
