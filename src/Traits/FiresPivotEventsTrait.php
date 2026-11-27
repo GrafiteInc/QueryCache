@@ -58,8 +58,11 @@ trait FiresPivotEventsTrait
      */
     public function detach($ids = null, $touch = true)
     {
+        // Read the attached IDs from the pivot table alone: no join with the
+        // related table, and never from the cache, since the pivot statement
+        // always goes to the database.
         if (is_null($ids)) {
-            $ids = $this->query->pluck($this->query->qualifyColumn($this->relatedKey))->toArray();
+            $ids = $this->newPivotQuery()->pluck($this->relatedPivotKey)->all();
         }
 
         [$idsOnly] = $this->getIdsWithAttributes($ids);
