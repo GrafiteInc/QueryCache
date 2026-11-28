@@ -3,6 +3,23 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Semantic Versioning](http://semver.org/).
 ----
 
+## [v1.7.0] - 2026-11-28
+
+### Test
+- derive aggregate SQL in cache-key assertions
+
+### Feature
+- cache pluck/exists, tag-aware memo, versioned invalidation
+- add memo row cap and versioned invalidation
+
+### Fix
+- register cache observers without clobbering booted
+- read detach IDs from pivot table only
+- propagate cache settings to derived queries
+
+### Build
+- drop Laravel 11 support
+
 ## [v1.6.0] - 2026-10-02
 
 ### Feature
