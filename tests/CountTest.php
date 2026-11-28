@@ -15,7 +15,7 @@ class CountTest extends TestCase
         factory(Post::class, 5)->create();
         $postsCount = Post::query()->count();
         $tagKey = sha1(cache()->get('tag:Grafite\QueryCache\Test\Models\Post:key'));
-        $cache = cache()->get($tagKey.':qc:sqlitegetselect count(*) as aggregate from "posts"a:0:{}');
+        $cache = cache()->get($tagKey.':qc:sqliteget'.$this->aggregateSql().'a:0:{}');
 
         $this->assertNotNull($cache);
 
@@ -30,7 +30,7 @@ class CountTest extends TestCase
         factory(Post::class, 5)->create();
         $postsCount = Post::query()->count('name');
         $tagKey = sha1(cache()->get('tag:Grafite\QueryCache\Test\Models\Post:key'));
-        $cache = Cache::get($tagKey.':qc:sqlitegetselect count("name") as aggregate from "posts"a:0:{}');
+        $cache = Cache::get($tagKey.':qc:sqliteget'.$this->aggregateSql('count', 'name').'a:0:{}');
 
         $this->assertNotNull($cache);
 

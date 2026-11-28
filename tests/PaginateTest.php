@@ -16,7 +16,7 @@ class PaginateTest extends TestCase
         $postsCount = $posts->count();
 
         $tagKey = 'Grafite\QueryCache\Test\Models\Post';
-        $totalCountCache = $this->getCacheWithTags('qc:sqlitegetselect count(*) as aggregate from "posts"a:0:{}', [$tagKey]);
+        $totalCountCache = $this->getCacheWithTags('qc:sqliteget'.$this->aggregateSql().'a:0:{}', [$tagKey]);
         $postsCache = $this->getCacheWithTags('qc:sqlitegetselect * from "posts" limit 15 offset 0a:0:{}', [$tagKey]);
 
         $this->assertNotNull($totalCountCache);
@@ -41,7 +41,7 @@ class PaginateTest extends TestCase
         $postsCount = $posts->count();
 
         $tagKey = 'Grafite\QueryCache\Test\Models\Post';
-        $totalCountCache = $this->getCacheWithTags('qc:sqlitegetselect count(*) as aggregate from "posts"a:0:{}', [$tagKey]);
+        $totalCountCache = $this->getCacheWithTags('qc:sqliteget'.$this->aggregateSql().'a:0:{}', [$tagKey]);
         $postsCache = $this->getCacheWithTags('qc:sqlitegetselect "name" from "posts" limit 15 offset 0a:0:{}', [$tagKey]);
 
         $this->assertNotNull($totalCountCache);

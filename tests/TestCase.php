@@ -10,6 +10,7 @@ use Grafite\QueryCache\Test\Models\Page;
 use Grafite\QueryCache\Test\Models\Post;
 use Grafite\QueryCache\Test\Models\User;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Livewire\LivewireServiceProvider;
 use Mockery;
 use Mockery\MockInterface;
@@ -145,6 +146,15 @@ abstract class TestCase extends Orchestra
     {
         yield [true];
         yield [false];
+    }
+
+    /**
+     * The SQL Laravel compiles for an aggregate query. Newer releases quote
+     * the "aggregate" alias, so cache keys can't hard-code it.
+     */
+    protected function aggregateSql(string $function = 'count', string $column = '*', string $table = 'posts'): string
+    {
+        return DB::pretend(fn () => DB::table($table)->{$function}($column))[0]['query'];
     }
 
     /**

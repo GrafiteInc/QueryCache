@@ -62,7 +62,7 @@ class PreventStampedeTest extends TestCase
         $this->assertEquals(5, Post::query()->count());
 
         $tagKey = 'Grafite\QueryCache\Test\Models\Post';
-        $cache = $this->getCacheWithTags('qc:sqlitegetselect count(*) as aggregate from "posts"a:0:{}', [$tagKey]);
+        $cache = $this->getCacheWithTags('qc:sqliteget'.$this->aggregateSql().'a:0:{}', [$tagKey]);
 
         $this->assertNotNull($cache);
         $this->assertEquals(5, $cache->first()->aggregate);

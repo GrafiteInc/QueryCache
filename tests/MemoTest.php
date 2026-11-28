@@ -50,7 +50,7 @@ class MemoTest extends TestCase
         factory(Post::class, 5)->create();
         $postsCount = Post::query()->count();
         $tagKey = sha1(cache()->get('tag:Grafite\QueryCache\Test\Models\Post:key'));
-        $cacheKey = $tagKey.':qc:sqlitegetselect count(*) as aggregate from "posts"a:0:{}';
+        $cacheKey = $tagKey.':qc:sqliteget'.$this->aggregateSql().'a:0:{}';
 
         // Check that the memoized cache has the key
         $this->assertTrue(cache()->memo()->has($cacheKey));
