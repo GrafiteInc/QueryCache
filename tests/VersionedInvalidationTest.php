@@ -7,8 +7,11 @@ use Grafite\QueryCache\Test\Models\Page;
 use Grafite\QueryCache\Test\Models\Post;
 use Grafite\QueryCache\Test\Models\Role;
 use Grafite\QueryCache\Test\Models\User;
+use Illuminate\Cache\ArrayStore;
+use Illuminate\Cache\Repository;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Mockery;
 
 class VersionedInvalidationTest extends TestCase
 {
@@ -180,5 +183,82 @@ class VersionedInvalidationTest extends TestCase
         $this->newRequest();
 
         $this->assertSame(1, $this->countQueries(fn () => Post::get()));
+    }
+
+    public function test_a_version_added_by_another_worker_wins_the_race()
+    {
+        $cache = Mockery::mock(Repository::class);
+        $cache->shouldReceive('many')->once()->andReturn(['qc:version:a' => null]);
+        $cache->shouldReceive('add')->once()->with('qc:version:a', Mockery::type('string'), QueryCacheManager::VERSION_TTL)->andReturn(false);
+        $cache->shouldReceive('get')->once()->with('qc:version:a')->andReturn('winner');
+        $cache->shouldNotReceive('forever');
+
+        $manager = $this->managerWithCache($cache);
+
+        $this->assertSame(['winner'], $manager->tagVersions(['a']));
+        $this->assertSame(['winner'], $manager->tagVersions(['a']));
+    }
+
+    public function test_a_version_added_first_is_kept()
+    {
+        $added = null;
+
+        $cache = Mockery::mock(Repository::class);
+        $cache->shouldReceive('many')->once()->andReturn(['qc:version:a' => null]);
+        $cache->shouldReceive('add')->once()->with('qc:version:a', Mockery::on(function ($version) use (&$added) {
+            $added = $version;
+
+            return is_string($version);
+        }), QueryCacheManager::VERSION_TTL)->andReturn(true);
+        $cache->shouldNotReceive('get');
+        $cache->shouldNotReceive('forever');
+
+        $versions = $this->managerWithCache($cache)->tagVersions(['a']);
+
+        $this->assertNotNull($added);
+        $this->assertSame([$added], $versions);
+    }
+
+    public function test_a_version_written_between_the_read_and_the_add_is_not_replaced()
+    {
+        $store = new Repository(new ArrayStore);
+
+        // Another worker stores its version right after our read misses.
+        $cache = Mockery::mock($store)->makePartial();
+        $cache->shouldReceive('many')->once()->andReturnUsing(function ($keys) use ($store) {
+            $store->forever('qc:version:a', 'winner');
+
+            return array_fill_keys($keys, null);
+        });
+
+        $this->assertSame(['winner'], $this->managerWithCache($cache)->tagVersions(['a']));
+        $this->assertSame('winner', $store->get('qc:version:a'));
+    }
+
+    public function test_a_version_gone_after_a_lost_race_is_replaced()
+    {
+        $written = null;
+
+        $cache = Mockery::mock(Repository::class);
+        $cache->shouldReceive('many')->once()->andReturn(['qc:version:a' => null]);
+        $cache->shouldReceive('add')->once()->andReturn(false);
+        $cache->shouldReceive('get')->once()->andReturn(null);
+        $cache->shouldReceive('forever')->once()->with('qc:version:a', Mockery::on(function ($version) use (&$written) {
+            $written = $version;
+
+            return is_string($version);
+        }))->andReturn(true);
+
+        $versions = $this->managerWithCache($cache)->tagVersions(['a']);
+
+        $this->assertSame([$written], $versions);
+    }
+
+    private function managerWithCache($cache): QueryCacheManager
+    {
+        $manager = Mockery::mock(QueryCacheManager::class, [[]])->makePartial();
+        $manager->shouldReceive('cache')->andReturn($cache);
+
+        return $manager;
     }
 }

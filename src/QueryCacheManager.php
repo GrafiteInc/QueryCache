@@ -22,6 +22,14 @@ use WeakMap;
 class QueryCacheManager
 {
     /**
+     * Lifetime of a newly added tag version, in seconds (ten years, the same
+     * as the database store's "forever"). Repository::add() only uses the
+     * store's atomic add when given a TTL; without one it does a separate
+     * get and put, which would let concurrent first reads race.
+     */
+    public const VERSION_TTL = 315360000;
+
+    /**
      * Resolved query-cache config.
      */
     public readonly array $config;
@@ -378,7 +386,8 @@ class QueryCacheManager
      * Get the current version of each tag, loading any not yet resolved in
      * this request with a single cache read. A tag with no stored version is
      * given a fresh random one, so an evicted version key can never revive
-     * entries written under an older version.
+     * entries written under an older version. That version is added
+     * atomically, so concurrent first reads agree on a single version.
      *
      * @return array<string, string>
      */
@@ -393,15 +402,43 @@ class QueryCacheManager
             foreach ($missing as $tag) {
                 $version = $stored[$this->versionKey($tag)] ?? null;
 
-                if (is_null($version)) {
-                    $cache->forever($this->versionKey($tag), $version = $this->newVersion());
-                }
-
-                $this->versions[$tag] = (string) $version;
+                $this->versions[$tag] = is_null($version)
+                    ? $this->initializeVersion($cache, $tag)
+                    : (string) $version;
             }
         }
 
         return array_map(fn ($tag) => $this->versions[$tag], $tags);
+    }
+
+    /**
+     * Store a fresh version for a tag that has none, unless another worker
+     * stored one first, and return whichever version won. Concurrent cold
+     * requests then share one version, so none of them caches results under
+     * a version that is about to be replaced.
+     *
+     * @param  Repository  $cache
+     */
+    protected function initializeVersion($cache, string $tag): string
+    {
+        $key = $this->versionKey($tag);
+        $version = $this->newVersion();
+
+        if ($cache->add($key, $version, self::VERSION_TTL)) {
+            return $version;
+        }
+
+        $winner = $cache->get($key);
+
+        if (! is_null($winner)) {
+            return (string) $winner;
+        }
+
+        // The winner's version is already gone (evicted or expired), so
+        // store ours as before rather than retry.
+        $cache->forever($key, $version);
+
+        return $version;
     }
 
     /**
