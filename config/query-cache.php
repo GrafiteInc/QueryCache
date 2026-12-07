@@ -18,7 +18,23 @@ return [
     // the application key.
     'plain_text_keys' => env('QUERY_CACHE_PLAIN_TEXT_KEYS', false),
 
-    'prevent_stampede' => env('QUERY_CACHE_PREVENT_STAMPEDE', false),
+    // Serialize concurrent cache misses for the same query through an atomic
+    // lock, so only one worker runs it. Needs a store that supports locks
+    // (redis, memcached, database, file, dynamodb, array); other stores run
+    // the query without protection.
+    'prevent_stampede' => env('QUERY_CACHE_PREVENT_STAMPEDE', true),
+
+    // How long the lock lives. Set it above your slowest cached query, or the
+    // lock expires mid-query and another worker runs it too.
+    'stampede_lock_seconds' => env('QUERY_CACHE_STAMPEDE_LOCK_SECONDS', 30),
+
+    // How long other workers wait for the result before giving up.
+    'stampede_wait_seconds' => env('QUERY_CACHE_STAMPEDE_WAIT_SECONDS', 10),
+
+    // What a waiter does when the wait runs out: "query" runs the query itself
+    // (never fails a request); "exception" throws LockTimeoutException so the
+    // app can shed load instead of piling more queries on the database.
+    'stampede_timeout' => env('QUERY_CACHE_STAMPEDE_TIMEOUT', 'query'),
 
     // In-request memoization: serve repeated identical queries within a single
     // request from memory instead of hitting the cache backend each time.

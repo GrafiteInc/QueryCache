@@ -46,6 +46,23 @@ Queries run inside a database transaction bypass the cache, since they may see u
 
 Repeated identical queries within a request are served from memory. `memoize_limit` (`QUERY_CACHE_MEMOIZE_LIMIT`, default `1000`) caps how many results are held, evicting the oldest first, so long-running commands stay bounded. Results with more than `memoize_max_rows` (`QUERY_CACHE_MEMOIZE_MAX_ROWS`, default `500`) rows are not memoized. A model write only forgets the memoized results for that model's tags.
 
+### Cache stampede protection
+
+When a popular query's cache entry expires or a model write invalidates it, many requests can miss at the same moment. By default, only the first one runs the query. It takes an atomic lock, runs the query and caches the result. The other requests check the cache every 100ms and return as soon as the result is there. If the lock is freed with nothing cached (for example, because the worker holding it crashed), the next waiter takes the lock and runs the query itself.
+
+| Option | Env | Default | |
+| --- | --- | --- | --- |
+| `prevent_stampede` | `QUERY_CACHE_PREVENT_STAMPEDE` | `true` | Set to `false` to let concurrent misses all run the query. |
+| `stampede_lock_seconds` | `QUERY_CACHE_STAMPEDE_LOCK_SECONDS` | `30` | How long the lock lives. Set it above your slowest cached query, or the lock expires mid-query and a second worker runs it too. |
+| `stampede_wait_seconds` | `QUERY_CACHE_STAMPEDE_WAIT_SECONDS` | `10` | How long other requests wait for the result. Each waiting request holds a PHP worker. |
+| `stampede_timeout` | `QUERY_CACHE_STAMPEDE_TIMEOUT` | `query` | What a waiter does when the wait runs out: `query` runs the query itself, `exception` throws `Illuminate\Contracts\Cache\LockTimeoutException`, so you can shed load instead of adding queries to a database that is already slow. |
+
+The lock needs a cache store that implements `Illuminate\Contracts\Cache\LockProvider`. Laravel's `redis`, `memcached`, `database`, `file`, `dynamodb` and `array` stores all do. A store that doesn't, such as some custom stores, runs every miss without protection. Locks only coordinate processes that share the same store, so `array` protects a single process only.
+
+Queries that return `null`, such as `first()` with no match, are never cached. Concurrent misses on them run one after another under the lock, not at the same time.
+
+Waiters never get a stale result: a model write changes or removes the cache key, so the value from before the write is not available to serve.
+
 ### Bulk reads
 
 `chunk()`, `chunkMap()`, `each()`, `chunkById()`, `chunkByIdDesc()`, `eachById()`, `lazy()`, `lazyById()` and `lazyByIdDesc()` run one query per page, and those pages are rarely read again, so they skip the cache. Queries run inside the callback are still cached. To cache the pages anyway:
@@ -134,6 +151,8 @@ Cache keys, tags and tag versions are now namespaced by database (see [Multiple 
 On stores without tags (`file`, `database`, `dynamodb`), a model write no longer flushes the entire cache store. These stores now use versioned invalidation, so cached queries miss once after upgrading and `cacheForever()` entries expire at `ttl`. To keep the old behaviour, set `QUERY_CACHE_FLUSH_STORE_WITHOUT_TAGS=true` (not recommended).
 
 The default invalidation mode is now `versioned` instead of `tags` (see [Invalidation mode](#invalidation-mode)). Cached queries miss once after upgrading, and `cacheForever()` entries expire at `ttl`. On Redis, use an LRU `maxmemory-policy` so superseded entries are evicted under memory pressure. If you published `config/query-cache.php`, it still defaults to `'tags'`: change that default to `'versioned'`, or set `QUERY_CACHE_INVALIDATION=versioned`. To keep the old behaviour, set `QUERY_CACHE_INVALIDATION=tags`.
+
+Cache stampede protection is now on by default (see [Cache stampede protection](#cache-stampede-protection)). Each cache miss takes a lock, reads the cache again and releases the lock, so it costs three extra cache round-trips. Cache hits cost the same as before. Concurrent misses on the same query wait up to `stampede_wait_seconds` for the first one to finish. The lock now lives 30 seconds instead of 10, and waiters wait up to 10 seconds instead of 5. Both can be configured. If you published `config/query-cache.php`, it still defaults to `false`: copy the new `stampede_*` options from the package config and change the default, or set `QUERY_CACHE_PREVENT_STAMPEDE=true`. To keep the old behaviour, set `QUERY_CACHE_PREVENT_STAMPEDE=false`.
 
 ## License
 Support is open-sourced software licensed under the [MIT license](http://opensource.org/licenses/MIT)

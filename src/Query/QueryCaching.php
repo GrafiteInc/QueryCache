@@ -101,8 +101,9 @@ trait QueryCaching
     }
 
     /**
-     * Store the callback result in the cache, optionally guarding against
-     * cache stampedes (the "thundering herd") with an atomic lock.
+     * Store the callback result in the cache, guarding against cache
+     * stampedes (the "thundering herd") with an atomic lock unless
+     * "prevent_stampede" is off.
      *
      * @param  Repository  $cache
      * @param  int|DateTime  $time
@@ -132,9 +133,17 @@ trait QueryCaching
      * Resolve a cached value while serializing concurrent misses through an
      * atomic lock so only one worker runs the underlying query.
      *
+     * The lock lives for "stampede_lock_seconds". Other workers poll the
+     * cache for up to "stampede_wait_seconds", returning as soon as the value
+     * lands, and take over the lock (computing under it) if it is freed with
+     * nothing cached. When the wait runs out, "stampede_timeout" decides
+     * whether they run the query themselves or throw.
+     *
      * @param  Repository  $cache
      * @param  int|DateTime  $time
      * @return mixed
+     *
+     * @throws LockTimeoutException
      */
     protected function rememberWithLock($cache, string $key, $time, bool $forever, Closure $callback)
     {
@@ -153,38 +162,70 @@ trait QueryCaching
             return $value;
         }
 
-        $lock = $store->lock('qc-lock:'.$key, 10);
+        $config = $this->queryCacheManager()->config;
+        $lock = $store->lock('qc-lock:'.$key, (int) $config['stampede_lock_seconds']);
+        $deadline = microtime(true) + (float) $config['stampede_wait_seconds'];
 
-        if ($lock->get()) {
-            try {
-                // Another worker may have populated the cache while we waited.
-                $value = $cache->get($key);
+        while (true) {
+            if ($lock->get()) {
+                try {
+                    // Another worker may have populated the cache while we waited.
+                    $value = $cache->get($key);
 
-                if (is_null($value)) {
-                    $value = $callback();
+                    if (is_null($value)) {
+                        $value = $callback();
 
-                    $forever
-                        ? $cache->forever($key, $value)
-                        : $cache->put($key, $value, $time);
+                        $forever
+                            ? $cache->forever($key, $value)
+                            : $cache->put($key, $value, $time);
+                    }
+
+                    return $value;
+                } finally {
+                    $lock->release();
                 }
-
-                return $value;
-            } finally {
-                $lock->release();
             }
+
+            // Someone else holds the lock: poll for the value they will write.
+            $value = $cache->get($key);
+
+            if (! is_null($value)) {
+                return $value;
+            }
+
+            if (microtime(true) >= $deadline) {
+                break;
+            }
+
+            usleep($this->stampedePollMicroseconds());
         }
 
-        // Someone else holds the lock; wait for them to populate the cache.
-        try {
-            $lock->block(5);
-            $lock->release();
-        } catch (LockTimeoutException $e) {
-            // Fall through and compute directly rather than blocking further.
+        return $this->onStampedeTimeout($key, $callback);
+    }
+
+    /**
+     * Handle a waiter that ran out of "stampede_wait_seconds" without the
+     * value appearing in the cache.
+     *
+     * @return mixed
+     *
+     * @throws LockTimeoutException
+     */
+    protected function onStampedeTimeout(string $key, Closure $callback)
+    {
+        if ($this->queryCacheManager()->config['stampede_timeout'] === 'exception') {
+            throw new LockTimeoutException("Timed out waiting for the query cache lock on [{$key}].");
         }
 
-        $value = $cache->get($key);
+        return $callback();
+    }
 
-        return is_null($value) ? $callback() : $value;
+    /**
+     * How long a waiter sleeps between checks for the cached value.
+     */
+    protected function stampedePollMicroseconds(): int
+    {
+        return 100000;
     }
 
     /**
