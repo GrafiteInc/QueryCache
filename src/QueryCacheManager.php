@@ -61,6 +61,11 @@ class QueryCacheManager
     protected array $versions = [];
 
     /**
+     * The invalidation mode in effect for the resolved cache store.
+     */
+    protected ?string $mode = null;
+
+    /**
      * Namespaced tags waiting for a transaction commit, keyed by connection name.
      *
      * @var array<string, array<string, true>>
@@ -89,6 +94,7 @@ class QueryCacheManager
             'memoize_max_rows' => 500,
             'skip_in_transactions' => true,
             'invalidation' => 'tags',
+            'flush_store_without_tags' => false,
         ];
     }
 
@@ -151,11 +157,31 @@ class QueryCacheManager
     }
 
     /**
-     * Determine whether invalidation uses versioned keys instead of cache tags.
+     * Get the invalidation mode in effect for the cache store:
+     *
+     *  - "versioned": configured, or the fallback for stores without tags,
+     *    so a flush never touches unrelated cache entries.
+     *  - "tags":      configured, on a store that supports tags.
+     *  - "flush":     a store without tags is flushed ENTIRELY. Only used when
+     *    explicitly enabled with "flush_store_without_tags".
+     */
+    public function invalidationMode(): string
+    {
+        return $this->mode ??= match (true) {
+            $this->config['invalidation'] === 'versioned' => 'versioned',
+            $this->cache()->supportsTags() => 'tags',
+            (bool) $this->config['flush_store_without_tags'] => 'flush',
+            default => 'versioned',
+        };
+    }
+
+    /**
+     * Determine whether invalidation uses versioned keys instead of cache
+     * tags, either by configuration or because the store has no tags.
      */
     public function versioned(): bool
     {
-        return $this->config['invalidation'] === 'versioned';
+        return $this->invalidationMode() === 'versioned';
     }
 
     /**
@@ -270,10 +296,10 @@ class QueryCacheManager
     }
 
     /**
-     * Flush every tag in a single cache operation. Stores that do not support
-     * tagging cannot flush selectively, so the entire cache is flushed once.
-     * In versioned mode each tag's version is bumped instead, which is O(1)
-     * on every store and never touches unrelated cache entries.
+     * Flush every tag in a single cache operation. In versioned mode (also
+     * the fallback for stores that do not support tags) each tag's version
+     * is bumped instead, which is O(1) on every store and never touches
+     * unrelated cache entries.
      *
      * Tags are namespaced for the connection (the default connection when
      * none is given), so only that database's / tenant's queries are flushed.
@@ -295,13 +321,16 @@ class QueryCacheManager
         if ($tags) {
             $cache = $this->cache();
 
-            if ($this->versioned()) {
+            $mode = $this->invalidationMode();
+
+            if ($mode === 'versioned') {
                 foreach ($tags as $tag) {
                     $cache->forever($this->versionKey($tag), $this->versions[$tag] = $this->newVersion());
                 }
-            } elseif ($cache->supportsTags()) {
+            } elseif ($mode === 'tags') {
                 $cache->tags($tags)->flush();
             } else {
+                // Opt-in only ("flush_store_without_tags"): wipes the whole store.
                 $cache->flush();
             }
         }

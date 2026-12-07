@@ -175,11 +175,8 @@ class TenantIsolationTest extends TestCase
         $this->newRequest();
         $this->assertCount(3, Post::get());
 
-        // Stores without tags can only flush everything.
-        if ($this->driverSupportsTags()) {
-            $this->useTenant($this->tenantB);
-            $this->assertSame(0, $this->countQueries(fn () => $this->assertCount(3, Post::get())));
-        }
+        $this->useTenant($this->tenantB);
+        $this->assertSame(0, $this->countQueries(fn () => $this->assertCount(3, Post::get())));
     }
 
     public function test_versioned_invalidation_is_isolated_per_database()
@@ -210,10 +207,8 @@ class TenantIsolationTest extends TestCase
         $this->newRequest();
         $this->assertCount(3, Post::get());
 
-        if ($this->driverSupportsTags()) {
-            $this->useTenant($this->tenantB);
-            $this->assertSame(0, $this->countQueries(fn () => $this->assertCount(3, Post::get())));
-        }
+        $this->useTenant($this->tenantB);
+        $this->assertSame(0, $this->countQueries(fn () => $this->assertCount(3, Post::get())));
     }
 
     public function test_the_namespace_resolver_isolates_tenants_sharing_a_database()

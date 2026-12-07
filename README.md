@@ -60,13 +60,16 @@ Post::dontCache()->chunk(1000, function ($posts) {
 
 ### Invalidation mode
 
-By default (`'invalidation' => 'tags'`), a model write flushes its cache tag. On Redis that deletes every cached query for the model, so the cost grows with the number of cached queries. On stores without tags (`file`, `database`) it flushes the **entire** cache store.
+By default (`'invalidation' => 'tags'`), a model write flushes its cache tag. On Redis that deletes every cached query for the model, so the cost grows with the number of cached queries. Stores without tags (`file`, `database`, `dynamodb`) automatically use versioned invalidation (below), so a model write never touches unrelated cache entries.
 
 Set `QUERY_CACHE_INVALIDATION=versioned` to give each tag a version that is part of every cache key instead. A write just bumps the version, which is O(1) on any store and never touches unrelated cache entries. Tradeoffs:
 
 - The first query for a tag in each request does one extra cache read for its version.
 - Superseded entries aren't deleted. They expire with their TTL, and `cacheForever()` is capped at `ttl` in this mode. On Redis, use an LRU `maxmemory-policy`.
 - `Cache::tags([...])->flush()` has no effect on query cache entries. Use `Model::flushQueryCache()` instead.
+- Queries cached without any tag (raw builder use) are not versioned and only expire with their TTL.
+
+`QUERY_CACHE_FLUSH_STORE_WITHOUT_TAGS=true` restores the old behaviour for stores without tags in `tags` mode: every model write flushes the **entire** cache store. This is not recommended. It also wipes everything else your application keeps in that store, such as rate limiter counters and locks, so any user who can write a model can reset them.
 
 ### Multiple databases and tenants
 
@@ -89,6 +92,8 @@ The resolver receives the query's connection and returns a stable, non-secret va
 Hashed cache keys now use `xxh128` instead of `md5`, so existing cached queries will miss once after upgrading.
 
 Cache keys, tags and tag versions are now namespaced by database (see [Multiple databases and tenants](#multiple-databases-and-tenants)), so existing cached queries will also miss once after upgrading. The old entries expire with their TTL.
+
+On stores without tags (`file`, `database`, `dynamodb`), a model write no longer flushes the entire cache store. These stores now use versioned invalidation, so cached queries miss once after upgrading and `cacheForever()` entries expire at `ttl`. To keep the old behaviour, set `QUERY_CACHE_FLUSH_STORE_WITHOUT_TAGS=true` (not recommended).
 
 ## License
 Support is open-sourced software licensed under the [MIT license](http://opensource.org/licenses/MIT)

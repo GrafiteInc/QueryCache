@@ -24,13 +24,23 @@ class FlushBatchingTest extends TestCase
         $this->managerWithCache($cache)->flush(['a', 'b', 'a', 'c']);
     }
 
-    public function test_store_without_tags_is_flushed_once()
+    public function test_store_without_tags_bumps_versions_instead_of_flushing()
+    {
+        $cache = Mockery::mock(Repository::class);
+        $cache->shouldReceive('supportsTags')->andReturn(false);
+        $cache->shouldNotReceive('flush');
+        $cache->shouldReceive('forever')->times(3)->andReturn(true);
+
+        $this->managerWithCache($cache)->flush(['a', 'b', 'a', 'c']);
+    }
+
+    public function test_store_without_tags_is_flushed_once_when_opted_in()
     {
         $cache = Mockery::mock(Repository::class);
         $cache->shouldReceive('supportsTags')->andReturn(false);
         $cache->shouldReceive('flush')->once()->andReturn(true);
 
-        $this->managerWithCache($cache)->flush(['a', 'b', 'c']);
+        $this->managerWithCache($cache, ['flush_store_without_tags' => true])->flush(['a', 'b', 'c']);
     }
 
     public function test_flushing_extra_tags_still_flushes_the_model_tag()
@@ -61,9 +71,9 @@ class FlushBatchingTest extends TestCase
         $user->roles()->updateExistingPivot($role->id, ['role_id' => $role->id]);
     }
 
-    private function managerWithCache($cache): QueryCacheManager
+    private function managerWithCache($cache, array $config = []): QueryCacheManager
     {
-        $manager = Mockery::mock(QueryCacheManager::class, [[]])->makePartial();
+        $manager = Mockery::mock(QueryCacheManager::class, [$config])->makePartial();
         $manager->shouldReceive('cache')->andReturn($cache);
 
         return $manager;

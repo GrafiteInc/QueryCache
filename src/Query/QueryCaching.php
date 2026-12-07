@@ -260,8 +260,7 @@ trait QueryCaching
     }
 
     /**
-     * Flush the cache for a specific tag. Stores that do not support tagging
-     * cannot flush selectively, so the entire cache is flushed instead.
+     * Flush the cache for a specific tag.
      *
      * @param  Repository|null  $cache  Unused; kept for backwards compatibility.
      */

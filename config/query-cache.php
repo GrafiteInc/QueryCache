@@ -33,10 +33,16 @@ return [
 
     // How a model write invalidates its cached queries:
     //  - "tags":      cache tags. On Redis a flush deletes every cached query for
-    //                 the tag; stores without tags flush the ENTIRE cache store.
+    //                 the tag. Stores without tags (file, database, ...) use
+    //                 "versioned" automatically.
     //  - "versioned": each tag has a version that is part of every cache key, so
     //                 a flush just bumps the version (O(1) on any store). Old
     //                 entries expire with their TTL; cacheForever() is capped
     //                 at "ttl" in this mode.
     'invalidation' => env('QUERY_CACHE_INVALIDATION', 'tags'),
+
+    // NOT RECOMMENDED. In "tags" mode, make every model write on a store
+    // without tags flush the ENTIRE cache store, including unrelated
+    // application data such as rate limits and locks (the old behaviour).
+    'flush_store_without_tags' => env('QUERY_CACHE_FLUSH_STORE_WITHOUT_TAGS', false),
 ];
