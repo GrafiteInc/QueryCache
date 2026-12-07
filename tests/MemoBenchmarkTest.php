@@ -311,10 +311,12 @@ class MemoBenchmarkTest extends TestCase
 
         if ($driver === 'redis') {
             config()->set('database.redis.client', 'phpredis');
+            // The benchmark flushes this database, so keep it off the ones a
+            // local app is likely to use (see TestCase).
             config()->set('database.redis.default', [
                 'host' => '127.0.0.1',
                 'port' => 6379,
-                'database' => 0,
+                'database' => getenv('QUERY_CACHE_TEST_REDIS_DB') ?: 15,
             ]);
             config()->set('cache.stores.redis', [
                 'driver' => 'redis',

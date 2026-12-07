@@ -168,6 +168,8 @@ class VersionedInvalidationTest extends TestCase
 
     public function test_cache_forever_is_capped_at_the_ttl()
     {
+        // travel() moves Laravel's clock, which Redis expiry does not follow.
+        config()->set('query-cache.cache_driver', 'array');
         config()->set('query-cache.ttl', 60);
 
         factory(Post::class)->create();

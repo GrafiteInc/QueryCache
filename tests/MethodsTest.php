@@ -12,13 +12,11 @@ class MethodsTest extends TestCase
         $post = factory(Post::class)->create();
 
         $storedPost = Post::doNotCache()->first();
-        $tagKey = $this->tagKey('Grafite\QueryCache\Test\Models\Post');
-        $cache = Cache::get($tagKey.':'.$this->queryKey('getselect * from "posts" limit 1'));
+        $cache = Cache::get($this->storedCacheKey($this->queryKey('getselect * from "posts" limit 1'), ['Grafite\QueryCache\Test\Models\Post']));
         $this->assertNull($cache);
 
         $storedPost = Post::dontCache()->first();
-        $tagKey = $this->tagKey('Grafite\QueryCache\Test\Models\Post');
-        $cache = Cache::get($tagKey.':'.$this->queryKey('getselect * from "posts" limit 1'));
+        $cache = Cache::get($this->storedCacheKey($this->queryKey('getselect * from "posts" limit 1'), ['Grafite\QueryCache\Test\Models\Post']));
         $this->assertNull($cache);
     }
 
@@ -26,8 +24,7 @@ class MethodsTest extends TestCase
     {
         $post = factory(Post::class)->create();
         $storedPost = Post::cacheFor(now()->addHours(1))->first();
-        $tagKey = $this->tagKey('Grafite\QueryCache\Test\Models\Post');
-        $cache = Cache::get($tagKey.':'.$this->queryKey('getselect * from "posts" limit 1'));
+        $cache = Cache::get($this->storedCacheKey($this->queryKey('getselect * from "posts" limit 1'), ['Grafite\QueryCache\Test\Models\Post']));
 
         $this->assertNotNull($cache);
     }
@@ -39,9 +36,9 @@ class MethodsTest extends TestCase
         $baseTag = 'Grafite\QueryCache\Test\Models\Post';
         $cache = $this->getCacheWithTags($this->queryKey('getselect * from "posts" limit 1'), ['test']);
 
-        // The caches that do not support tagging should
-        // cache the query either way.
-        $this->driverSupportsTags()
+        // Unless tags are ignored (a store without tags flushed whole), the
+        // entry is only found under the query's own tags.
+        $this->tagsSeparateEntries()
             ? $this->assertNull($cache)
             : $this->assertNotNull($cache);
 
@@ -78,9 +75,9 @@ class MethodsTest extends TestCase
 
         $cache = $this->getCacheWithTags($this->queryKey('getselect * from "posts" limit 1'), [$baseTag]);
 
-        // The caches that do not support tagging should
-        // flush the cache either way since tags are not supported.
-        $this->driverSupportsTags()
+        // Unless tags are ignored (a store without tags flushed whole),
+        // flushing another tag leaves the entry in place.
+        $this->tagsSeparateEntries()
             ? $this->assertNotNull($cache)
             : $this->assertNull($cache);
     }

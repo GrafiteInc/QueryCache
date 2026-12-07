@@ -19,6 +19,18 @@ You can do some things to increase the chance that your pull request is accepted
  * Follow the conventions used in the project.
  * Remember about tests and documentation.
 
+## Running the tests
+
+`vendor/bin/phpunit` runs the suite on the `array` cache store in `tags` mode. Changes to caching should also pass on other stores and modes:
+
+```
+CACHE_DRIVER=file vendor/bin/phpunit
+CACHE_DRIVER=redis vendor/bin/phpunit
+QUERY_CACHE_INVALIDATION=versioned vendor/bin/phpunit
+```
+
+The suite flushes the cache before every test. On Redis it uses database 15 on `127.0.0.1` so it never flushes a local app's cache; set `QUERY_CACHE_TEST_REDIS_DB` to use another one.
+
 ## Naming Conventions
 
  * Use camelCase, not underscores, for variable, function and method names, arguments.

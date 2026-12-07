@@ -37,9 +37,9 @@ class DefaultInvalidationTest extends TestCase
 
     public function test_tags_mode_is_still_available_when_configured()
     {
-        $manager = new QueryCacheManager(['invalidation' => 'tags']);
+        // On a store that supports tags (whatever store the suite runs on).
+        $manager = new QueryCacheManager(['invalidation' => 'tags', 'cache_driver' => 'array']);
 
-        // The array store used by the suite supports tags.
         $this->assertSame('tags', $manager->invalidationMode());
     }
 }

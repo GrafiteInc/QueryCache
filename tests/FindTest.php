@@ -14,8 +14,7 @@ class FindTest extends TestCase
     {
         $posts = factory(Post::class, 5)->create();
         $firstPost = Post::query()->find(1);
-        $tagKey = $this->tagKey('Grafite\QueryCache\Test\Models\Post');
-        $cache = Cache::get($tagKey.':'.$this->queryKey('getselect * from "posts" where "posts"."id" = ? limit 1', [1]));
+        $cache = Cache::get($this->storedCacheKey($this->queryKey('getselect * from "posts" where "posts"."id" = ? limit 1', [1]), ['Grafite\QueryCache\Test\Models\Post']));
 
         $this->assertNotNull($cache);
 

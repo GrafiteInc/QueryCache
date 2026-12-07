@@ -9,6 +9,7 @@ use Grafite\QueryCache\Test\Models\Kid;
 use Grafite\QueryCache\Test\Models\Page;
 use Grafite\QueryCache\Test\Models\Post;
 use Grafite\QueryCache\Test\Models\User;
+use Illuminate\Cache\TaggableStore;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Livewire\LivewireServiceProvider;
@@ -74,10 +75,18 @@ abstract class TestCase extends Orchestra
             'prefix' => '',
         ]);
 
+        // CACHE_DRIVER picks the store the suite runs on (array, file, redis,
+        // ...). Laravel reads "cache.default"; "cache.driver" is ignored.
         $app['config']->set(
-            'cache.driver',
+            'cache.default',
             getenv('CACHE_DRIVER') ?: env('CACHE_DRIVER', 'array')
         );
+
+        // Every test runs cache:clear, which on Redis is a FLUSHDB. Keep the
+        // suite, and its locks, in a database of its own so it never wipes
+        // a local app's cache.
+        $app['config']->set('database.redis.cache.database', getenv('QUERY_CACHE_TEST_REDIS_DB') ?: '15');
+        $app['config']->set('cache.stores.redis.lock_connection', 'cache');
 
         $app['config']->set(
             'query-cache.plain_text_keys',
@@ -131,6 +140,10 @@ abstract class TestCase extends Orchestra
     protected function clearCache()
     {
         $this->artisan('cache:clear');
+
+        // Several tests switch to the file store, which persists on disk
+        // between tests and runs whatever the default store is.
+        Cache::store('file')->flush();
     }
 
     /**
@@ -141,9 +154,29 @@ abstract class TestCase extends Orchestra
      */
     protected function getCacheWithTags(string $key, $tags = null)
     {
-        return $this->driverSupportsTags()
-            ? Cache::tags($this->scopedTags((array) $tags))->get($key)
-            : Cache::get($key);
+        return Cache::get($this->storedCacheKey($key, (array) $tags));
+    }
+
+    /**
+     * The key a cached query is actually stored under in the default store,
+     * given its cache key and unscoped tags: the tagged item key in "tags"
+     * mode, or the key with its tag versions in "versioned" mode (also the
+     * fallback for stores without tags).
+     */
+    protected function storedCacheKey(string $key, array $tags = []): string
+    {
+        $manager = app(QueryCacheManager::class);
+        $tags = $this->scopedTags($tags);
+
+        if (! $tags) {
+            return $key;
+        }
+
+        if ($manager->versioned()) {
+            return $key.'|v:'.implode(',', $manager->tagVersions($tags));
+        }
+
+        return $this->driverSupportsTags() ? Cache::tags($tags)->taggedItemKey($key) : $key;
     }
 
     /**
@@ -179,14 +212,6 @@ abstract class TestCase extends Orchestra
     }
 
     /**
-     * The key prefix Laravel's array/redis tagged cache gives a tag's entries.
-     */
-    protected function tagKey(string $tag): string
-    {
-        return sha1(cache()->get('tag:'.$this->scopedTag($tag).':key'));
-    }
-
-    /**
      * Swap the request-scoped manager for a partial mock that passes every
      * call through, so tests can count flushes.
      */
@@ -219,6 +244,16 @@ abstract class TestCase extends Orchestra
      */
     protected function driverSupportsTags(): bool
     {
-        return ! in_array(config('cache.driver'), ['file', 'database', 'dynamodb']);
+        return Cache::getStore() instanceof TaggableStore;
+    }
+
+    /**
+     * Check if a query's tags keep its cache entry apart from the same query
+     * under other tags: true for "tags" and "versioned" invalidation, false
+     * only when a store without tags is flushed whole.
+     */
+    protected function tagsSeparateEntries(): bool
+    {
+        return app(QueryCacheManager::class)->invalidationMode() !== 'flush';
     }
 }
