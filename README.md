@@ -68,9 +68,27 @@ Set `QUERY_CACHE_INVALIDATION=versioned` to give each tag a version that is part
 - Superseded entries aren't deleted. They expire with their TTL, and `cacheForever()` is capped at `ttl` in this mode. On Redis, use an LRU `maxmemory-policy`.
 - `Cache::tags([...])->flush()` has no effect on query cache entries. Use `Model::flushQueryCache()` instead.
 
+### Multiple databases and tenants
+
+Every cache key, cache tag and tag version carries a namespace for the data source the query actually ran against. The namespace is a hash of the connection's driver, host, port, database and schema (`search_path`), and never includes credentials. Two databases served through the same connection name, which is how most tenancy packages switch tenants, never share cached results. A model write only flushes the cache for its own database.
+
+If tenants share one database (row-level scoping, or a schema switched with a raw `SET search_path` statement), register a resolver so each tenant gets its own namespace, for example in a service provider's `boot()` method:
+
+```php
+use Grafite\QueryCache\QueryCacheManager;
+
+QueryCacheManager::resolveNamespaceUsing(fn ($connection) => tenant()?->getKey());
+```
+
+The resolver receives the query's connection and returns a stable, non-secret value, or `null` to add nothing. Its value is added to the connection's identity and never replaces it.
+
+`Model::flushQueryCache()` flushes the current namespace only. Raw `Cache::tags([Post::class])->flush()` calls no longer match query cache entries, because their tags are namespaced. Use `Model::flushQueryCache()` instead.
+
 ### Upgrading
 
 Hashed cache keys now use `xxh128` instead of `md5`, so existing cached queries will miss once after upgrading.
+
+Cache keys, tags and tag versions are now namespaced by database (see [Multiple databases and tenants](#multiple-databases-and-tenants)), so existing cached queries will also miss once after upgrading. The old entries expire with their TTL.
 
 ## License
 Support is open-sourced software licensed under the [MIT license](http://opensource.org/licenses/MIT)
