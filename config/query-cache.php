@@ -32,14 +32,15 @@ return [
     'skip_in_transactions' => env('QUERY_CACHE_SKIP_IN_TRANSACTIONS', true),
 
     // How a model write invalidates its cached queries:
+    //  - "versioned": (default) each tag has a version that is part of every
+    //                 cache key, so a flush just bumps the version (O(1) on any
+    //                 store). Old entries expire with their TTL; cacheForever()
+    //                 is capped at "ttl" in this mode.
     //  - "tags":      cache tags. On Redis a flush deletes every cached query for
-    //                 the tag. Stores without tags (file, database, ...) use
-    //                 "versioned" automatically.
-    //  - "versioned": each tag has a version that is part of every cache key, so
-    //                 a flush just bumps the version (O(1) on any store). Old
-    //                 entries expire with their TTL; cacheForever() is capped
-    //                 at "ttl" in this mode.
-    'invalidation' => env('QUERY_CACHE_INVALIDATION', 'tags'),
+    //                 the tag, so each model write costs more as the cache grows.
+    //                 Stores without tags (file, database, ...) use "versioned"
+    //                 automatically.
+    'invalidation' => env('QUERY_CACHE_INVALIDATION', 'versioned'),
 
     // NOT RECOMMENDED. In "tags" mode, make every model write on a store
     // without tags flush the ENTIRE cache store, including unrelated

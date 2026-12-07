@@ -60,14 +60,14 @@ Post::dontCache()->chunk(1000, function ($posts) {
 
 ### Invalidation mode
 
-By default (`'invalidation' => 'tags'`), a model write flushes its cache tag. On Redis that deletes every cached query for the model, so the cost grows with the number of cached queries. Stores without tags (`file`, `database`, `dynamodb`) automatically use versioned invalidation (below), so a model write never touches unrelated cache entries.
-
-Set `QUERY_CACHE_INVALIDATION=versioned` to give each tag a version that is part of every cache key instead. A write just bumps the version, which is O(1) on any store and never touches unrelated cache entries. Tradeoffs:
+By default (`'invalidation' => 'versioned'`), each cache tag has a version that is part of every cache key. A model write just bumps the version, which is O(1) on any store and never touches unrelated cache entries. Tradeoffs:
 
 - The first query for a tag in each request does one extra cache read for its version.
 - Superseded entries aren't deleted. They expire with their TTL, and `cacheForever()` is capped at `ttl` in this mode. On Redis, use an LRU `maxmemory-policy`.
 - `Cache::tags([...])->flush()` has no effect on query cache entries. Use `Model::flushQueryCache()` instead.
 - Queries cached without any tag (raw builder use) are not versioned and only expire with their TTL.
+
+Set `QUERY_CACHE_INVALIDATION=tags` to use cache tags instead, so a model write deletes the stale entries right away. On Redis, that flush deletes every cached query for the model during the write, so each write costs more as the cache grows. Stores without tags (`file`, `database`, `dynamodb`) always use versioned invalidation, even in `tags` mode, so a model write never touches unrelated cache entries.
 
 `QUERY_CACHE_FLUSH_STORE_WITHOUT_TAGS=true` restores the old behaviour for stores without tags in `tags` mode: every model write flushes the **entire** cache store. This is not recommended. It also wipes everything else your application keeps in that store, such as rate limiter counters and locks, so any user who can write a model can reset them.
 
@@ -94,6 +94,8 @@ Hashed cache keys now use `xxh128` instead of `md5`, so existing cached queries 
 Cache keys, tags and tag versions are now namespaced by database (see [Multiple databases and tenants](#multiple-databases-and-tenants)), so existing cached queries will also miss once after upgrading. The old entries expire with their TTL.
 
 On stores without tags (`file`, `database`, `dynamodb`), a model write no longer flushes the entire cache store. These stores now use versioned invalidation, so cached queries miss once after upgrading and `cacheForever()` entries expire at `ttl`. To keep the old behaviour, set `QUERY_CACHE_FLUSH_STORE_WITHOUT_TAGS=true` (not recommended).
+
+The default invalidation mode is now `versioned` instead of `tags` (see [Invalidation mode](#invalidation-mode)). Cached queries miss once after upgrading, and `cacheForever()` entries expire at `ttl`. On Redis, use an LRU `maxmemory-policy` so superseded entries are evicted under memory pressure. If you published `config/query-cache.php`, it still defaults to `'tags'`: change that default to `'versioned'`, or set `QUERY_CACHE_INVALIDATION=versioned`. To keep the old behaviour, set `QUERY_CACHE_INVALIDATION=tags`.
 
 ## License
 Support is open-sourced software licensed under the [MIT license](http://opensource.org/licenses/MIT)

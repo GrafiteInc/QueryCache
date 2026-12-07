@@ -14,7 +14,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 /**
  * Stores without tags share their keyspace with the rest of the application
  * (rate limits, locks, ...), so automatic model invalidation must never wipe
- * them. In the default "tags" mode they fall back to versioned keys.
+ * them. Even in "tags" mode they fall back to versioned keys.
  */
 class StoreWithoutTagsTest extends TestCase
 {
@@ -44,7 +44,8 @@ class StoreWithoutTagsTest extends TestCase
         config()->set('cache.stores.database.connection', 'sqlite');
         config()->set('query-cache.cache_driver', $store);
 
-        foreach ($config as $key => $value) {
+        // These tests cover the fallback from "tags" mode, so opt into it.
+        foreach ($config + ['invalidation' => 'tags'] as $key => $value) {
             config()->set('query-cache.'.$key, $value);
         }
 

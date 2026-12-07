@@ -21,6 +21,17 @@ class FlushBatchingTest extends TestCase
         $cache->shouldReceive('supportsTags')->andReturn(true);
         $cache->shouldReceive('tags')->once()->with($this->scopedTags(['a', 'b', 'c']))->andReturn($tagged);
 
+        $this->managerWithCache($cache, ['invalidation' => 'tags'])->flush(['a', 'b', 'a', 'c']);
+    }
+
+    public function test_default_mode_bumps_versions_on_a_store_with_tags()
+    {
+        $cache = Mockery::mock(Repository::class);
+        $cache->shouldReceive('supportsTags')->andReturn(true);
+        $cache->shouldNotReceive('tags');
+        $cache->shouldNotReceive('flush');
+        $cache->shouldReceive('forever')->times(3)->andReturn(true);
+
         $this->managerWithCache($cache)->flush(['a', 'b', 'a', 'c']);
     }
 
@@ -40,7 +51,7 @@ class FlushBatchingTest extends TestCase
         $cache->shouldReceive('supportsTags')->andReturn(false);
         $cache->shouldReceive('flush')->once()->andReturn(true);
 
-        $this->managerWithCache($cache, ['flush_store_without_tags' => true])->flush(['a', 'b', 'c']);
+        $this->managerWithCache($cache, ['invalidation' => 'tags', 'flush_store_without_tags' => true])->flush(['a', 'b', 'c']);
     }
 
     public function test_flushing_extra_tags_still_flushes_the_model_tag()

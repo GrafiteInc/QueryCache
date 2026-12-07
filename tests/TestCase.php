@@ -92,6 +92,13 @@ abstract class TestCase extends Orchestra
             getenv('QUERY_CACHE_FLUSH_ON_UPDATE') ?: env('QUERY_CACHE_FLUSH_ON_UPDATE', true)
         );
 
+        // Most assertions inspect tagged storage, so the suite runs in "tags"
+        // mode unless QUERY_CACHE_INVALIDATION says otherwise.
+        $app['config']->set(
+            'query-cache.invalidation',
+            getenv('QUERY_CACHE_INVALIDATION') ?: env('QUERY_CACHE_INVALIDATION', 'tags')
+        );
+
         $app['config']->set('auth.providers.users.model', User::class);
         $app['config']->set('auth.providers.posts.model', Post::class);
         $app['config']->set('auth.providers.kids.model', Kid::class);

@@ -93,7 +93,7 @@ class QueryCacheManager
             'memoize_limit' => 1000,
             'memoize_max_rows' => 500,
             'skip_in_transactions' => true,
-            'invalidation' => 'tags',
+            'invalidation' => 'versioned',
             'flush_store_without_tags' => false,
         ];
     }
@@ -159,9 +159,9 @@ class QueryCacheManager
     /**
      * Get the invalidation mode in effect for the cache store:
      *
-     *  - "versioned": configured, or the fallback for stores without tags,
-     *    so a flush never touches unrelated cache entries.
-     *  - "tags":      configured, on a store that supports tags.
+     *  - "versioned": the default, and the fallback for stores without tags,
+     *    so a flush is O(1) and never touches unrelated cache entries.
+     *  - "tags":      explicitly configured, on a store that supports tags.
      *  - "flush":     a store without tags is flushed ENTIRELY. Only used when
      *    explicitly enabled with "flush_store_without_tags".
      */
