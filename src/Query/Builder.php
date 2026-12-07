@@ -2,6 +2,7 @@
 
 namespace Grafite\QueryCache\Query;
 
+use Grafite\QueryCache\Concerns\BypassesCacheForBulkReads;
 use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Query\Builder as IlluminateBuilder;
 use Illuminate\Support\Arr;
@@ -9,6 +10,7 @@ use Illuminate\Support\Collection;
 
 class Builder extends IlluminateBuilder
 {
+    use BypassesCacheForBulkReads;
     use QueryCaching;
 
     public function get($columns = ['*'])
@@ -76,8 +78,17 @@ class Builder extends IlluminateBuilder
         $query->cacheBaseTags = $this->cacheBaseTags;
         $query->cacheFor = $this->cacheFor;
         $query->avoidCache = $this->avoidCache;
+        $query->cacheBulkReads = $this->cacheBulkReads;
 
         return $query;
+    }
+
+    /**
+     * {@inheritdoc}
+     */
+    protected function queryCacheBuilder(): ?self
+    {
+        return $this;
     }
 
     /**

@@ -2,8 +2,10 @@
 
 namespace Grafite\QueryCache\Traits;
 
+use Grafite\QueryCache\Eloquent\Builder as EloquentBuilder;
 use Grafite\QueryCache\Observers\FlushQueryCacheObserver;
 use Grafite\QueryCache\Query\Builder;
+use Illuminate\Database\Eloquent\Builder as IlluminateEloquentBuilder;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -15,6 +17,7 @@ use Illuminate\Database\Eloquent\Collection;
  * @method static \Illuminate\Database\Query\Builder|static doNotCache()
  * @method static \Illuminate\Database\Query\Builder|static cacheDriver(string $cacheDriver)
  * @method static \Illuminate\Database\Query\Builder|static cacheBaseTags(array $tags = [])
+ * @method static \Illuminate\Database\Query\Builder|static cacheBulkReads(bool $cacheBulkReads = true)
  */
 trait QueryCacheable
 {
@@ -99,6 +102,25 @@ trait QueryCacheable
         }
 
         return array_merge($baseTags, [$relation]);
+    }
+
+    /**
+     * Create a new Eloquent query builder for the model.
+     *
+     * Laravel's own builder is swapped for one that skips the cache during
+     * bulk reads. A custom builder (static::$builder or #[UseEloquentBuilder])
+     * is kept as is; it can use BypassesCacheForBulkReads to do the same.
+     *
+     * @param  \Illuminate\Database\Query\Builder  $query
+     * @return IlluminateEloquentBuilder
+     */
+    public function newEloquentBuilder($query)
+    {
+        $builder = parent::newEloquentBuilder($query);
+
+        return get_class($builder) === IlluminateEloquentBuilder::class
+            ? new EloquentBuilder($query)
+            : $builder;
     }
 
     /**
