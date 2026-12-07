@@ -4,6 +4,7 @@ namespace Grafite\QueryCache\Observers;
 
 use Exception;
 use Grafite\QueryCache\QueryCacheManager;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 
@@ -110,14 +111,33 @@ class FlushQueryCacheObserver
         $manager = app(QueryCacheManager::class);
         $connection = $model->getConnection();
 
-        // Inside a transaction, defer to a single flush on commit. Reads in
-        // the transaction bypass the cache, so nothing stale can be served.
+        $this->flushFor($manager, $connection, $tags);
+
+        // Tags are namespaced per connection. When the related model of a
+        // pivot event lives on another connection, its cached queries are
+        // stored under that connection's namespace, so flush them there too.
+        if (is_string($relation) && is_subclass_of($relation, Model::class)) {
+            $relatedConnection = (new $relation)->getConnection();
+
+            if ($manager->namespaceFor($relatedConnection) !== $manager->namespaceFor($connection)) {
+                $this->flushFor($manager, $relatedConnection, [$relation]);
+            }
+        }
+    }
+
+    /**
+     * Flush tags in a connection's namespace. Inside a transaction, defer to
+     * a single flush on commit. Reads in the transaction bypass the cache, so
+     * nothing stale can be served.
+     */
+    protected function flushFor(QueryCacheManager $manager, Connection $connection, array $tags): void
+    {
         if ($manager->inTransaction($connection)) {
             $manager->flushAfterCommit($connection, $tags);
 
             return;
         }
 
-        $manager->flush($tags);
+        $manager->flush($tags, $connection);
     }
 }

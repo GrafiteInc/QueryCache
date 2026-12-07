@@ -79,7 +79,7 @@ trait QueryCaching
 
         $value = $this->rememberInCache($this->getCache(), $key, $this->getCacheFor(), $callback);
 
-        $manager->memoPut($key, $value, $this->getCacheTags());
+        $manager->memoPut($key, $value, $this->getScopedCacheTags());
 
         return $value;
     }
@@ -223,7 +223,7 @@ trait QueryCaching
     {
         $key = $this->generatePlainCacheKey($method, $id, $appends);
 
-        if ($this->queryCacheManager()->versioned() && $tags = $this->getCacheTags()) {
+        if ($this->queryCacheManager()->versioned() && $tags = $this->getScopedCacheTags()) {
             $key .= '|v:'.implode(',', $this->queryCacheManager()->tagVersions($tags));
         }
 
@@ -235,13 +235,16 @@ trait QueryCaching
     }
 
     /**
-     * Generate the plain unique cache key for the query.
+     * Generate the plain unique cache key for the query. It starts with the
+     * connection's cache namespace, so identical SQL run against different
+     * databases or tenants on the same connection name never shares a key.
      */
     public function generatePlainCacheKey(string $method = 'get', ?string $id = null, ?string $appends = null): string
     {
+        $namespace = $this->queryCacheManager()->namespaceFor($this->connection);
         $name = $this->connection->getName();
 
-        return $name.$method.$id.$this->toSql().serialize($this->getBindings()).$appends;
+        return $namespace.':'.$name.$method.$id.$this->toSql().serialize($this->getBindings()).$appends;
     }
 
     /**
@@ -253,7 +256,7 @@ trait QueryCaching
             $tags = $this->getCacheBaseTags() ?: [];
         }
 
-        return $this->queryCacheManager()->flush($tags);
+        return $this->queryCacheManager()->flush($tags, $this->connection);
     }
 
     /**
@@ -264,7 +267,7 @@ trait QueryCaching
      */
     public function flushQueryCacheWithTag(string $tag, $cache = null): bool
     {
-        return $this->queryCacheManager()->flush([$tag]);
+        return $this->queryCacheManager()->flush([$tag], $this->connection);
     }
 
     /**
@@ -336,7 +339,7 @@ trait QueryCaching
             return $cache;
         }
 
-        $tags = $this->getCacheBaseTags() ?: [];
+        $tags = $this->getScopedCacheTags();
 
         return $tags && $cache->supportsTags() ? $cache->tags($tags) : $cache;
     }
@@ -417,5 +420,16 @@ trait QueryCaching
     public function getCacheTags()
     {
         return $this->cacheBaseTags ?: [];
+    }
+
+    /**
+     * Get the cache tags for the query, namespaced for its connection. These
+     * are the tags actually written to the cache, memo and version keys.
+     *
+     * @return array<int, string>
+     */
+    public function getScopedCacheTags(): array
+    {
+        return $this->queryCacheManager()->scopeTags($this->getCacheTags(), $this->connection);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace Grafite\QueryCache;
 
+use Closure;
 use Illuminate\Cache\Repository;
 use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
@@ -60,11 +61,19 @@ class QueryCacheManager
     protected array $versions = [];
 
     /**
-     * Tags waiting for a transaction commit, keyed by connection name.
+     * Namespaced tags waiting for a transaction commit, keyed by connection name.
      *
      * @var array<string, array<string, true>>
      */
     protected array $pending = [];
+
+    /**
+     * The application's cache namespace resolver (the current tenant, for
+     * example). Static so one registration at boot covers every request.
+     *
+     * @var Closure(ConnectionInterface): (string|int|null)|null
+     */
+    protected static ?Closure $namespaceResolver = null;
 
     public function __construct(array $config)
     {
@@ -81,6 +90,64 @@ class QueryCacheManager
             'skip_in_transactions' => true,
             'invalidation' => 'tags',
         ];
+    }
+
+    /**
+     * Register a resolver whose value is added to every cache namespace, so
+     * tenants sharing one database (schemas, row scoping) stay isolated. It
+     * receives the query's connection and returns a stable, non-secret value
+     * such as the tenant key; null adds nothing. Pass null to remove it.
+     *
+     * @param  (callable(ConnectionInterface): (string|int|null))|null  $resolver
+     */
+    public static function resolveNamespaceUsing(?callable $resolver): void
+    {
+        static::$namespaceResolver = is_null($resolver) ? null : Closure::fromCallable($resolver);
+    }
+
+    /**
+     * Get the cache namespace for a connection: a hash of the data source it
+     * currently points at (driver, host, port, database and schema), plus the
+     * application's namespace. Credentials are never part of it.
+     *
+     * Not memoized: tenancy packages switch the database of a connection
+     * in the middle of a request.
+     */
+    public function namespaceFor(ConnectionInterface $connection): string
+    {
+        if ($connection instanceof Connection) {
+            $identity = [
+                $connection->getDriverName(),
+                $connection->getConfig('host'),
+                $connection->getConfig('port'),
+                $connection->getDatabaseName(),
+                $connection->getConfig('search_path') ?? $connection->getConfig('schema'),
+            ];
+        } else {
+            $identity = [get_class($connection), $connection->getDatabaseName()];
+        }
+
+        $identity[] = static::$namespaceResolver
+            ? (static::$namespaceResolver)($connection)
+            : null;
+
+        return hash('xxh128', serialize($identity));
+    }
+
+    /**
+     * Namespace the tags for a connection.
+     *
+     * @return array<int, string>
+     */
+    public function scopeTags(array $tags, ConnectionInterface $connection): array
+    {
+        if (! $tags) {
+            return [];
+        }
+
+        $namespace = $this->namespaceFor($connection);
+
+        return array_map(fn ($tag) => $namespace.':'.$tag, $tags);
     }
 
     /**
@@ -207,8 +274,21 @@ class QueryCacheManager
      * tagging cannot flush selectively, so the entire cache is flushed once.
      * In versioned mode each tag's version is bumped instead, which is O(1)
      * on every store and never touches unrelated cache entries.
+     *
+     * Tags are namespaced for the connection (the default connection when
+     * none is given), so only that database's / tenant's queries are flushed.
      */
-    public function flush(array $tags): bool
+    public function flush(array $tags, ?ConnectionInterface $connection = null): bool
+    {
+        $tags = array_values(array_unique(array_map('strval', $tags)));
+
+        return $this->flushTags($this->scopeTags($tags, $connection ?? app('db')->connection()));
+    }
+
+    /**
+     * Flush tags that are already namespaced.
+     */
+    protected function flushTags(array $tags): bool
     {
         $tags = array_values(array_unique(array_map('strval', $tags)));
 
@@ -284,6 +364,10 @@ class QueryCacheManager
      */
     public function flushAfterCommit(Connection $connection, array $tags): void
     {
+        // Namespace now, so switching databases before the commit cannot move
+        // the flush to another tenant.
+        $tags = $this->scopeTags(array_values(array_unique(array_map('strval', $tags))), $connection);
+
         $this->memoFlush($tags);
 
         $name = $connection->getName();
@@ -313,7 +397,7 @@ class QueryCacheManager
         unset($this->pending[$connection]);
 
         if ($tags) {
-            $this->flush($tags);
+            $this->flushTags($tags);
         }
     }
 }
