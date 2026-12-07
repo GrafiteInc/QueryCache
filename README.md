@@ -48,12 +48,32 @@ Repeated identical queries within a request are served from memory. `memoize_lim
 
 ### Bulk reads
 
-`chunk()`, `chunkById()`, `lazy()` and `each()` run one `get()` per page, so each page gets written to the cache. Skip the cache for bulk iteration:
+`chunk()`, `chunkMap()`, `each()`, `chunkById()`, `chunkByIdDesc()`, `eachById()`, `lazy()`, `lazyById()` and `lazyByIdDesc()` run one query per page, and those pages are rarely read again, so they skip the cache. Queries run inside the callback are still cached. To cache the pages anyway:
 
 ```php
-Post::dontCache()->chunk(1000, function ($posts) {
+Post::cacheBulkReads()->chunk(1000, function ($posts) {
     // ...
 });
+```
+
+Relations eager-loaded with `with()` are still cached for each page.
+
+Cacheable models get an Eloquent builder that does this. A model with its own builder (`$builder` or `#[UseEloquentBuilder]`) keeps it; add the trait to that builder to skip the cache for bulk reads there too:
+
+```php
+use Grafite\QueryCache\Concerns\BypassesCacheForBulkReads;
+use Grafite\QueryCache\Query\Builder as QueryBuilder;
+use Illuminate\Database\Eloquent\Builder;
+
+class PostBuilder extends Builder
+{
+    use BypassesCacheForBulkReads;
+
+    protected function queryCacheBuilder(): ?QueryBuilder
+    {
+        return $this->query instanceof QueryBuilder ? $this->query : null;
+    }
+}
 ```
 
 `pluck()` and `exists()` / `doesntExist()` are cached like `get()`.
@@ -99,7 +119,13 @@ The resolver receives the query's connection and returns a stable, non-secret va
 
 `Model::flushQueryCache()` flushes the current namespace only. Raw `Cache::tags([Post::class])->flush()` calls no longer match query cache entries, because their tags are namespaced. Use `Model::flushQueryCache()` instead.
 
+### Plain-text cache keys
+
+Cache keys are hashes by default. For debugging, `QUERY_CACHE_PLAIN_TEXT_KEYS=true` makes them readable: the connection, the method and the SQL with `?` placeholders. Binding values (emails, tokens, IDs and so on) are never written into a key in clear text, in either mode. In plain-text keys they are replaced by an HMAC-SHA256 digest keyed with `APP_KEY`, so they can't be confirmed by guessing and hashing a value. Plain-text keys are longer than hashed keys, so keep this option off in production.
+
 ### Upgrading
+
+Plain-text cache keys (`QUERY_CACHE_PLAIN_TEXT_KEYS=true`) no longer contain binding values, so with that option on, existing cached queries will miss once after upgrading. Hashed keys are unchanged.
 
 Hashed cache keys now use `xxh128` instead of `md5`, so existing cached queries will miss once after upgrading.
 
