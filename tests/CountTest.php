@@ -15,7 +15,7 @@ class CountTest extends TestCase
         factory(Post::class, 5)->create();
         $postsCount = Post::query()->count();
         $tagKey = $this->tagKey('Grafite\QueryCache\Test\Models\Post');
-        $cache = cache()->get($tagKey.':'.$this->queryKey('get'.$this->aggregateSql().'a:0:{}'));
+        $cache = cache()->get($tagKey.':'.$this->queryKey('get'.$this->aggregateSql().''));
 
         $this->assertNotNull($cache);
 
@@ -30,7 +30,7 @@ class CountTest extends TestCase
         factory(Post::class, 5)->create();
         $postsCount = Post::query()->count('name');
         $tagKey = $this->tagKey('Grafite\QueryCache\Test\Models\Post');
-        $cache = Cache::get($tagKey.':'.$this->queryKey('get'.$this->aggregateSql('count', 'name').'a:0:{}'));
+        $cache = Cache::get($tagKey.':'.$this->queryKey('get'.$this->aggregateSql('count', 'name').''));
 
         $this->assertNotNull($cache);
 

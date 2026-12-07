@@ -141,6 +141,23 @@ class QueryCacheManager
     }
 
     /**
+     * Get a digest of a query's binding values (and the looked-up ID, if
+     * any), for plain-text cache keys. Bindings often hold emails, tokens or
+     * IDs, so they never appear in a key in clear text. The digest is keyed
+     * with the application key, so a guessed value can't be confirmed by
+     * hashing it.
+     */
+    public function bindingsDigest(array $bindings, ?string $id = null): string
+    {
+        $material = serialize([$id, $bindings]);
+        $secret = (string) config('app.key');
+
+        return $secret !== ''
+            ? hash_hmac('sha256', $material, $secret)
+            : hash('sha256', $material);
+    }
+
+    /**
      * Namespace the tags for a connection.
      *
      * @return array<int, string>

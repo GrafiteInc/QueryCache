@@ -17,7 +17,7 @@ class PreventStampedeTest extends TestCase
 
         $storedPosts = Post::get();
         $tagKey = 'Grafite\QueryCache\Test\Models\Post';
-        $cache = $this->getCacheWithTags($this->queryKey('getselect * from "posts"a:0:{}'), [$tagKey]);
+        $cache = $this->getCacheWithTags($this->queryKey('getselect * from "posts"'), [$tagKey]);
 
         $this->assertNotNull($cache);
 
@@ -62,7 +62,7 @@ class PreventStampedeTest extends TestCase
         $this->assertEquals(5, Post::query()->count());
 
         $tagKey = 'Grafite\QueryCache\Test\Models\Post';
-        $cache = $this->getCacheWithTags($this->queryKey('get'.$this->aggregateSql().'a:0:{}'), [$tagKey]);
+        $cache = $this->getCacheWithTags($this->queryKey('get'.$this->aggregateSql().''), [$tagKey]);
 
         $this->assertNotNull($cache);
         $this->assertEquals(5, $cache->first()->aggregate);

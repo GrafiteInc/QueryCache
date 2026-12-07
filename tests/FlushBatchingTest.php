@@ -59,7 +59,7 @@ class FlushBatchingTest extends TestCase
         factory(Post::class)->create();
         Post::get();
 
-        $key = $this->queryKey('getselect * from "posts"a:0:{}');
+        $key = $this->queryKey('getselect * from "posts"');
         $tag = 'Grafite\QueryCache\Test\Models\Post';
 
         $this->assertNotNull($this->getCacheWithTags($key, [$tag]));

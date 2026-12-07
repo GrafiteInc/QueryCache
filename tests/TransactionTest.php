@@ -11,7 +11,7 @@ class TransactionTest extends TestCase
 
     private function key(): string
     {
-        return $this->queryKey('getselect * from "posts"a:0:{}');
+        return $this->queryKey('getselect * from "posts"');
     }
 
     protected function tearDown(): void

@@ -13,12 +13,12 @@ class MethodsTest extends TestCase
 
         $storedPost = Post::doNotCache()->first();
         $tagKey = $this->tagKey('Grafite\QueryCache\Test\Models\Post');
-        $cache = Cache::get($tagKey.':'.$this->queryKey('getselect * from "posts" limit 1a:0:{}'));
+        $cache = Cache::get($tagKey.':'.$this->queryKey('getselect * from "posts" limit 1'));
         $this->assertNull($cache);
 
         $storedPost = Post::dontCache()->first();
         $tagKey = $this->tagKey('Grafite\QueryCache\Test\Models\Post');
-        $cache = Cache::get($tagKey.':'.$this->queryKey('getselect * from "posts" limit 1a:0:{}'));
+        $cache = Cache::get($tagKey.':'.$this->queryKey('getselect * from "posts" limit 1'));
         $this->assertNull($cache);
     }
 
@@ -27,7 +27,7 @@ class MethodsTest extends TestCase
         $post = factory(Post::class)->create();
         $storedPost = Post::cacheFor(now()->addHours(1))->first();
         $tagKey = $this->tagKey('Grafite\QueryCache\Test\Models\Post');
-        $cache = Cache::get($tagKey.':'.$this->queryKey('getselect * from "posts" limit 1a:0:{}'));
+        $cache = Cache::get($tagKey.':'.$this->queryKey('getselect * from "posts" limit 1'));
 
         $this->assertNotNull($cache);
     }
@@ -37,7 +37,7 @@ class MethodsTest extends TestCase
         $post = factory(Post::class)->create();
         $storedPost = Post::cacheFor(now()->addHours(1))->first();
         $baseTag = 'Grafite\QueryCache\Test\Models\Post';
-        $cache = $this->getCacheWithTags($this->queryKey('getselect * from "posts" limit 1a:0:{}'), ['test']);
+        $cache = $this->getCacheWithTags($this->queryKey('getselect * from "posts" limit 1'), ['test']);
 
         // The caches that do not support tagging should
         // cache the query either way.
@@ -45,7 +45,7 @@ class MethodsTest extends TestCase
             ? $this->assertNull($cache)
             : $this->assertNotNull($cache);
 
-        $cache = $this->getCacheWithTags($this->queryKey('getselect * from "posts" limit 1a:0:{}'), [$baseTag]);
+        $cache = $this->getCacheWithTags($this->queryKey('getselect * from "posts" limit 1'), [$baseTag]);
         $this->assertNotNull($cache);
     }
 
@@ -55,12 +55,12 @@ class MethodsTest extends TestCase
         $baseTag = 'Grafite\QueryCache\Test\Models\Post';
         $storedPost = Post::cacheFor(now()->addHours(1))->first();
 
-        $cache = $this->getCacheWithTags($this->queryKey('getselect * from "posts" limit 1a:0:{}'), [$baseTag]);
+        $cache = $this->getCacheWithTags($this->queryKey('getselect * from "posts" limit 1'), [$baseTag]);
         $this->assertNotNull($cache);
 
         Post::flushQueryCache([$baseTag]);
 
-        $cache = $this->getCacheWithTags($this->queryKey('getselect * from "posts" limit 1a:0:{}'), [$baseTag]);
+        $cache = $this->getCacheWithTags($this->queryKey('getselect * from "posts" limit 1'), [$baseTag]);
         $this->assertNull($cache);
     }
 
@@ -70,13 +70,13 @@ class MethodsTest extends TestCase
         $baseTag = 'Grafite\QueryCache\Test\Models\Post';
         $storedPost = Post::cacheFor(now()->addHours(1))->first();
 
-        $cache = $this->getCacheWithTags($this->queryKey('getselect * from "posts" limit 1a:0:{}'), [$baseTag]);
+        $cache = $this->getCacheWithTags($this->queryKey('getselect * from "posts" limit 1'), [$baseTag]);
         $this->assertNotNull($cache);
 
         Post::flushQueryCache(['test2']);
         Post::flushQueryCacheWithTag('test2');
 
-        $cache = $this->getCacheWithTags($this->queryKey('getselect * from "posts" limit 1a:0:{}'), [$baseTag]);
+        $cache = $this->getCacheWithTags($this->queryKey('getselect * from "posts" limit 1'), [$baseTag]);
 
         // The caches that do not support tagging should
         // flush the cache either way since tags are not supported.

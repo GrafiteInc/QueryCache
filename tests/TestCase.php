@@ -148,14 +148,16 @@ abstract class TestCase extends Orchestra
 
     /**
      * The plain-text cache key for a query on the default connection, given
-     * everything after the connection name ("getselect * from ...").
+     * the method and SQL ("getselect * from ...") and the query's bindings.
      */
-    protected function queryKey(string $rest): string
+    protected function queryKey(string $rest, array $bindings = []): string
     {
         $connection = DB::connection();
-        $namespace = app(QueryCacheManager::class)->namespaceFor($connection);
+        $manager = app(QueryCacheManager::class);
+        $namespace = $manager->namespaceFor($connection);
 
-        return config('query-cache.cache_prefix', 'qc').':'.$namespace.':'.$connection->getName().$rest;
+        return config('query-cache.cache_prefix', 'qc').':'.$namespace.':'.$connection->getName()
+            .$rest.'|b:'.$manager->bindingsDigest($bindings);
     }
 
     /**

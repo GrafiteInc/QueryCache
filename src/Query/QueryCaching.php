@@ -38,6 +38,14 @@ trait QueryCaching
     protected $avoidCache = false;
 
     /**
+     * Set if bulk reads (chunk, each, lazy and their by-id variants) should
+     * cache each page.
+     *
+     * @var bool
+     */
+    protected $cacheBulkReads = false;
+
+    /**
      * The request-scoped query cache manager.
      *
      * @var QueryCacheManager|null
@@ -221,25 +229,42 @@ trait QueryCaching
      */
     public function generateCacheKey(string $method = 'get', ?string $id = null, ?string $appends = null): string
     {
-        $key = $this->generatePlainCacheKey($method, $id, $appends);
+        $plain = $this->shouldUsePlainKey();
+
+        $key = $plain
+            ? $this->generatePlainCacheKey($method, $id, $appends)
+            : $this->cacheKeyMaterial($method, $id, $appends);
 
         if ($this->queryCacheManager()->versioned() && $tags = $this->getScopedCacheTags()) {
             $key .= '|v:'.implode(',', $this->queryCacheManager()->tagVersions($tags));
         }
 
-        if ($this->shouldUsePlainKey()) {
-            return $key;
-        }
-
-        return hash('xxh128', $key);
+        return $plain ? $key : hash('xxh128', $key);
     }
 
     /**
-     * Generate the plain unique cache key for the query. It starts with the
-     * connection's cache namespace, so identical SQL run against different
-     * databases or tenants on the same connection name never shares a key.
+     * Generate the human-readable cache key for the query: the connection's
+     * cache namespace, connection name, method and SQL. The binding values
+     * and ID are replaced by a keyed digest, so they never appear in a cache
+     * key in clear text.
      */
     public function generatePlainCacheKey(string $method = 'get', ?string $id = null, ?string $appends = null): string
+    {
+        $manager = $this->queryCacheManager();
+        $namespace = $manager->namespaceFor($this->connection);
+        $name = $this->connection->getName();
+        $digest = $manager->bindingsDigest($this->getBindings(), $id);
+
+        return $namespace.':'.$name.$method.$this->toSql().'|b:'.$digest.$appends;
+    }
+
+    /**
+     * The raw material hashed into a cache key. It starts with the
+     * connection's cache namespace, so identical SQL run against different
+     * databases or tenants on the same connection name never shares a key.
+     * It holds the binding values, so it must only ever be used hashed.
+     */
+    protected function cacheKeyMaterial(string $method = 'get', ?string $id = null, ?string $appends = null): string
     {
         $namespace = $this->queryCacheManager()->namespaceFor($this->connection);
         $name = $this->connection->getName();
@@ -312,6 +337,36 @@ trait QueryCaching
     public function doNotCache(bool $avoidCache = true)
     {
         return $this->dontCache($avoidCache);
+    }
+
+    /**
+     * Indicate that bulk reads (chunk, each, lazy and their by-id variants)
+     * should cache each page. They skip the cache by default.
+     *
+     * @return Builder|static
+     */
+    public function cacheBulkReads(bool $cacheBulkReads = true)
+    {
+        $this->cacheBulkReads = $cacheBulkReads;
+
+        return $this;
+    }
+
+    /**
+     * Check if bulk reads should cache each page.
+     */
+    public function shouldCacheBulkReads(): bool
+    {
+        return $this->cacheBulkReads;
+    }
+
+    /**
+     * Check if caching was turned off on this query with dontCache(). Unlike
+     * shouldAvoidCache(), this ignores open transactions.
+     */
+    public function isCacheAvoided(): bool
+    {
+        return $this->avoidCache;
     }
 
     /**

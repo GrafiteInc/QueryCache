@@ -18,7 +18,7 @@ class MemoTest extends TestCase
         $post = factory(Post::class)->create();
         $storedPosts = Post::get();
         $tagKey = $this->tagKey('Grafite\QueryCache\Test\Models\Post');
-        $cacheKey = $tagKey.':'.$this->queryKey('getselect * from "posts"a:0:{}');
+        $cacheKey = $tagKey.':'.$this->queryKey('getselect * from "posts"');
 
         // Check that the memoized cache has the key
         $this->assertTrue(cache()->memo()->has($cacheKey));
@@ -50,7 +50,7 @@ class MemoTest extends TestCase
         factory(Post::class, 5)->create();
         $postsCount = Post::query()->count();
         $tagKey = $this->tagKey('Grafite\QueryCache\Test\Models\Post');
-        $cacheKey = $tagKey.':'.$this->queryKey('get'.$this->aggregateSql().'a:0:{}');
+        $cacheKey = $tagKey.':'.$this->queryKey('get'.$this->aggregateSql().'');
 
         // Check that the memoized cache has the key
         $this->assertTrue(cache()->memo()->has($cacheKey));
@@ -77,7 +77,7 @@ class MemoTest extends TestCase
         $post = factory(Post::class)->create();
         $storedPost = Post::first();
         $tagKey = $this->tagKey('Grafite\QueryCache\Test\Models\Post');
-        $cacheKey = $tagKey.':'.$this->queryKey('getselect * from "posts" limit 1a:0:{}');
+        $cacheKey = $tagKey.':'.$this->queryKey('getselect * from "posts" limit 1');
 
         // Check that the memoized cache has the key
         $this->assertTrue(cache()->memo()->has($cacheKey));

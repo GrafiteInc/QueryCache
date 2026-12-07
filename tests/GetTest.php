@@ -14,7 +14,7 @@ class GetTest extends TestCase
         $post = factory(Post::class)->create();
         $storedPosts = Post::get();
         $tagKey = 'Grafite\QueryCache\Test\Models\Post';
-        $cache = $this->getCacheWithTags($this->queryKey('getselect * from "posts"a:0:{}'), [$tagKey]);
+        $cache = $this->getCacheWithTags($this->queryKey('getselect * from "posts"'), [$tagKey]);
 
         $this->assertNotNull($cache);
 
@@ -37,7 +37,7 @@ class GetTest extends TestCase
         $post = factory(Post::class)->create();
         $storedPosts = Post::get(['name']);
         $tagKey = 'Grafite\QueryCache\Test\Models\Post';
-        $cache = $this->getCacheWithTags($this->queryKey('getselect "name" from "posts"a:0:{}'), [$tagKey]);
+        $cache = $this->getCacheWithTags($this->queryKey('getselect "name" from "posts"'), [$tagKey]);
 
         $this->assertNotNull($cache);
 
@@ -60,7 +60,7 @@ class GetTest extends TestCase
         $post = factory(Post::class)->create();
         $storedPosts = Post::get('name');
         $tagKey = 'Grafite\QueryCache\Test\Models\Post';
-        $cache = $this->getCacheWithTags($this->queryKey('getselect "name" from "posts"a:0:{}'), [$tagKey]);
+        $cache = $this->getCacheWithTags($this->queryKey('getselect "name" from "posts"'), [$tagKey]);
 
         $this->assertNotNull($cache);
 
@@ -80,7 +80,7 @@ class GetTest extends TestCase
     //     $post = factory(Post::class)->create();
     //     $storedPosts = Post::get('name');
     //     $tagKey = 'Grafite\QueryCache\Test\Models\Post';
-    //     $cache = $this->getCacheWithTags($this->queryKey('getselect "name" from "posts"a:0:{}'), [$tagKey]);
+    //     $cache = $this->getCacheWithTags($this->queryKey('getselect "name" from "posts"'), [$tagKey]);
 
     //     $this->assertNotNull($cache);
 
@@ -99,6 +99,6 @@ class GetTest extends TestCase
     //         $this->markTestSkipped('Memo cache is not available.');
     //     }
 
-    //     $this->assertTrue(cache()->memo()->has($this->queryKey('getselect "name" from "posts"a:0:{}')));
+    //     $this->assertTrue(cache()->memo()->has($this->queryKey('getselect "name" from "posts"')));
     // }
 }

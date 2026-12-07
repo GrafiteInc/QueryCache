@@ -11,7 +11,13 @@ return [
     'flush_on_update' => env('QUERY_CACHE_FLUSH_ON_UPDATE', true),
     'cache_driver' => env('QUERY_CACHE_DRIVER', 'redis'),
     'cache_prefix' => env('QUERY_CACHE_PREFIX', 'qc'),
+
+    // For debugging only: use readable cache keys (connection, method and SQL
+    // with "?" placeholders) instead of hashes. Binding values are never put
+    // in a key in clear text; they are replaced by an HMAC digest keyed with
+    // the application key.
     'plain_text_keys' => env('QUERY_CACHE_PLAIN_TEXT_KEYS', false),
+
     'prevent_stampede' => env('QUERY_CACHE_PREVENT_STAMPEDE', false),
 
     // In-request memoization: serve repeated identical queries within a single
