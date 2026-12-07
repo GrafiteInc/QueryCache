@@ -44,6 +44,16 @@ abstract class TestCase extends Orchestra
     /**
      * {@inheritdoc}
      */
+    protected function tearDown(): void
+    {
+        QueryCacheManager::resolveNamespaceUsing(null);
+
+        parent::tearDown();
+    }
+
+    /**
+     * {@inheritdoc}
+     */
     protected function getPackageProviders($app)
     {
         return [
@@ -125,8 +135,46 @@ abstract class TestCase extends Orchestra
     protected function getCacheWithTags(string $key, $tags = null)
     {
         return $this->driverSupportsTags()
-            ? Cache::tags($tags)->get($key)
+            ? Cache::tags($this->scopedTags((array) $tags))->get($key)
             : Cache::get($key);
+    }
+
+    /**
+     * The plain-text cache key for a query on the default connection, given
+     * everything after the connection name ("getselect * from ...").
+     */
+    protected function queryKey(string $rest): string
+    {
+        $connection = DB::connection();
+        $namespace = app(QueryCacheManager::class)->namespaceFor($connection);
+
+        return config('query-cache.cache_prefix', 'qc').':'.$namespace.':'.$connection->getName().$rest;
+    }
+
+    /**
+     * A tag as namespaced for the default connection.
+     */
+    protected function scopedTag(string $tag): string
+    {
+        return $this->scopedTags([$tag])[0];
+    }
+
+    /**
+     * Tags as namespaced for the default connection.
+     *
+     * @return array<int, string>
+     */
+    protected function scopedTags(array $tags): array
+    {
+        return app(QueryCacheManager::class)->scopeTags($tags, DB::connection());
+    }
+
+    /**
+     * The key prefix Laravel's array/redis tagged cache gives a tag's entries.
+     */
+    protected function tagKey(string $tag): string
+    {
+        return sha1(cache()->get('tag:'.$this->scopedTag($tag).':key'));
     }
 
     /**
@@ -135,7 +183,7 @@ abstract class TestCase extends Orchestra
      */
     protected function spyOnQueryCacheManager(): MockInterface
     {
-        $manager = Mockery::mock(QueryCacheManager::class, [config('query-cache', [])])->makePartial();
+        $manager = Mockery::mock(QueryCacheManager::class, [config('query-cache', [])])->makePartial()->shouldAllowMockingProtectedMethods();
 
         $this->app->instance(QueryCacheManager::class, $manager);
 

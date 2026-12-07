@@ -15,7 +15,7 @@ class FlushCacheOnUpdateTest extends TestCase
         $query = Page::limit(1)->get();
         $tagKey = 'Grafite\QueryCache\Test\Models\Page';
 
-        $cache = $this->getCacheWithTags('qc:sqlitegetselect * from "pages" limit 1a:0:{}', [$tagKey]);
+        $cache = $this->getCacheWithTags($this->queryKey('getselect * from "pages" limit 1a:0:{}'), [$tagKey]);
 
         $this->assertNotNull($cache);
 
@@ -31,7 +31,7 @@ class FlushCacheOnUpdateTest extends TestCase
             'name' => '9GAG',
         ]);
 
-        $cache = $this->getCacheWithTags('qc:sqlitegetselect * from "pages" limit 1a:0:{}', [$tagKey]);
+        $cache = $this->getCacheWithTags($this->queryKey('getselect * from "pages" limit 1a:0:{}'), [$tagKey]);
 
         $this->assertNull($cache);
     }
@@ -41,7 +41,7 @@ class FlushCacheOnUpdateTest extends TestCase
         $page = factory(Page::class)->create();
         $storedPage = Page::first();
         $tagKey = 'Grafite\QueryCache\Test\Models\Page';
-        $cache = $this->getCacheWithTags('qc:sqlitegetselect * from "pages" limit 1a:0:{}', [$tagKey]);
+        $cache = $this->getCacheWithTags($this->queryKey('getselect * from "pages" limit 1a:0:{}'), [$tagKey]);
 
         $this->assertNotNull($cache);
 
@@ -54,7 +54,7 @@ class FlushCacheOnUpdateTest extends TestCase
             'name' => '9GAG',
         ]);
 
-        $cache = $this->getCacheWithTags('qc:sqlitegetselect * from "pages" limit 1a:0:{}', [$tagKey]);
+        $cache = $this->getCacheWithTags($this->queryKey('getselect * from "pages" limit 1a:0:{}'), [$tagKey]);
 
         $this->assertNull($cache);
     }
@@ -64,7 +64,7 @@ class FlushCacheOnUpdateTest extends TestCase
         $page = factory(Page::class)->create();
         $tagKey = 'Grafite\QueryCache\Test\Models\Page';
         $storedPage = Page::first();
-        $cache = $this->getCacheWithTags('qc:sqlitegetselect * from "pages" limit 1a:0:{}', [$tagKey]);
+        $cache = $this->getCacheWithTags($this->queryKey('getselect * from "pages" limit 1a:0:{}'), [$tagKey]);
 
         $this->assertNotNull($cache);
 
@@ -75,7 +75,7 @@ class FlushCacheOnUpdateTest extends TestCase
 
         $page->delete();
 
-        $cache = $this->getCacheWithTags('qc:sqlitegetselect * from "pages" limit 1a:0:{}', [$tagKey]);
+        $cache = $this->getCacheWithTags($this->queryKey('getselect * from "pages" limit 1a:0:{}'), [$tagKey]);
 
         $this->assertNull($cache);
     }
@@ -85,7 +85,7 @@ class FlushCacheOnUpdateTest extends TestCase
         $page = factory(Page::class)->create();
         $tagKey = 'Grafite\QueryCache\Test\Models\Page';
         $storedPage = Page::first();
-        $cache = $this->getCacheWithTags('qc:sqlitegetselect * from "pages" limit 1a:0:{}', [$tagKey]);
+        $cache = $this->getCacheWithTags($this->queryKey('getselect * from "pages" limit 1a:0:{}'), [$tagKey]);
 
         $this->assertNotNull($cache);
 
@@ -96,7 +96,7 @@ class FlushCacheOnUpdateTest extends TestCase
 
         $page->forceDelete();
 
-        $cache = $this->getCacheWithTags('qc:sqlitegetselect * from "pages" limit 1a:0:{}', [$tagKey]);
+        $cache = $this->getCacheWithTags($this->queryKey('getselect * from "pages" limit 1a:0:{}'), [$tagKey]);
 
         $this->assertNull($cache);
     }

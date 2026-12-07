@@ -14,7 +14,7 @@ class SimplePaginateTest extends TestCase
         $posts = factory(Post::class, 30)->create();
         $storedPosts = Post::simplePaginate(15);
         $tagKey = 'Grafite\QueryCache\Test\Models\Post';
-        $cache = $this->getCacheWithTags('qc:sqlitegetselect * from "posts" limit 16 offset 0a:0:{}', [$tagKey]);
+        $cache = $this->getCacheWithTags($this->queryKey('getselect * from "posts" limit 16 offset 0a:0:{}'), [$tagKey]);
 
         $this->assertNotNull($cache);
 
@@ -38,7 +38,7 @@ class SimplePaginateTest extends TestCase
         $storedPosts = Post::simplePaginate(15, ['name']);
 
         $tagKey = 'Grafite\QueryCache\Test\Models\Post';
-        $cache = $this->getCacheWithTags('qc:sqlitegetselect "name" from "posts" limit 16 offset 0a:0:{}', [$tagKey]);
+        $cache = $this->getCacheWithTags($this->queryKey('getselect "name" from "posts" limit 16 offset 0a:0:{}'), [$tagKey]);
 
         $this->assertNotNull($cache);
 

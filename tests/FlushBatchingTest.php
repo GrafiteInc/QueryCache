@@ -19,7 +19,7 @@ class FlushBatchingTest extends TestCase
 
         $cache = Mockery::mock(Repository::class);
         $cache->shouldReceive('supportsTags')->andReturn(true);
-        $cache->shouldReceive('tags')->once()->with(['a', 'b', 'c'])->andReturn($tagged);
+        $cache->shouldReceive('tags')->once()->with($this->scopedTags(['a', 'b', 'c']))->andReturn($tagged);
 
         $this->managerWithCache($cache)->flush(['a', 'b', 'a', 'c']);
     }
@@ -38,7 +38,7 @@ class FlushBatchingTest extends TestCase
         factory(Post::class)->create();
         Post::get();
 
-        $key = 'qc:sqlitegetselect * from "posts"a:0:{}';
+        $key = $this->queryKey('getselect * from "posts"a:0:{}');
         $tag = 'Grafite\QueryCache\Test\Models\Post';
 
         $this->assertNotNull($this->getCacheWithTags($key, [$tag]));
@@ -56,7 +56,7 @@ class FlushBatchingTest extends TestCase
         $user->roles()->attach($role->id);
 
         $manager = $this->spyOnQueryCacheManager();
-        $manager->shouldReceive('flush')->once()->passthru();
+        $manager->shouldReceive('flushTags')->once()->passthru();
 
         $user->roles()->updateExistingPivot($role->id, ['role_id' => $role->id]);
     }

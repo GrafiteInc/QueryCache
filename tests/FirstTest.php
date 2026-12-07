@@ -14,7 +14,7 @@ class FirstTest extends TestCase
         $post = factory(Post::class)->create();
         $storedPost = Post::first();
         $tagKey = 'Grafite\QueryCache\Test\Models\Post';
-        $cache = $this->getCacheWithTags('qc:sqlitegetselect * from "posts" limit 1a:0:{}', [$tagKey]);
+        $cache = $this->getCacheWithTags($this->queryKey('getselect * from "posts" limit 1a:0:{}'), [$tagKey]);
 
         $this->assertNotNull($cache);
 
@@ -32,7 +32,7 @@ class FirstTest extends TestCase
         $post = factory(Post::class)->create();
         $storedPost = Post::first(['name']);
         $tagKey = 'Grafite\QueryCache\Test\Models\Post';
-        $cache = $this->getCacheWithTags('qc:sqlitegetselect "name" from "posts" limit 1a:0:{}', [$tagKey]);
+        $cache = $this->getCacheWithTags($this->queryKey('getselect "name" from "posts" limit 1a:0:{}'), [$tagKey]);
 
         $this->assertNotNull($cache);
 

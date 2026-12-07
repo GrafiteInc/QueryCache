@@ -7,9 +7,12 @@ use Illuminate\Support\Facades\DB;
 
 class TransactionTest extends TestCase
 {
-    private const KEY = 'qc:sqlitegetselect * from "posts"a:0:{}';
-
     private const TAG = 'Grafite\QueryCache\Test\Models\Post';
+
+    private function key(): string
+    {
+        return $this->queryKey('getselect * from "posts"a:0:{}');
+    }
 
     protected function tearDown(): void
     {
@@ -30,11 +33,11 @@ class TransactionTest extends TestCase
             Post::get();
         });
 
-        $this->assertNull($this->getCacheWithTags(self::KEY, [self::TAG]));
+        $this->assertNull($this->getCacheWithTags($this->key(), [self::TAG]));
 
         Post::get();
 
-        $this->assertNotNull($this->getCacheWithTags(self::KEY, [self::TAG]));
+        $this->assertNotNull($this->getCacheWithTags($this->key(), [self::TAG]));
     }
 
     public function test_reads_inside_a_transaction_are_cached_when_disabled()
@@ -47,7 +50,7 @@ class TransactionTest extends TestCase
             Post::get();
         });
 
-        $this->assertNotNull($this->getCacheWithTags(self::KEY, [self::TAG]));
+        $this->assertNotNull($this->getCacheWithTags($this->key(), [self::TAG]));
     }
 
     public function test_writes_inside_a_transaction_flush_on_commit()
@@ -59,11 +62,11 @@ class TransactionTest extends TestCase
 
         factory(Post::class)->create();
 
-        $this->assertNotNull($this->getCacheWithTags(self::KEY, [self::TAG]));
+        $this->assertNotNull($this->getCacheWithTags($this->key(), [self::TAG]));
 
         DB::commit();
 
-        $this->assertNull($this->getCacheWithTags(self::KEY, [self::TAG]));
+        $this->assertNull($this->getCacheWithTags($this->key(), [self::TAG]));
         $this->assertCount(2, Post::get());
     }
 
@@ -76,14 +79,14 @@ class TransactionTest extends TestCase
         factory(Post::class)->create();
         DB::rollBack();
 
-        $this->assertNotNull($this->getCacheWithTags(self::KEY, [self::TAG]));
+        $this->assertNotNull($this->getCacheWithTags($this->key(), [self::TAG]));
         $this->assertCount(1, Post::get());
     }
 
     public function test_many_writes_in_a_transaction_share_a_single_flush()
     {
         $manager = $this->spyOnQueryCacheManager();
-        $manager->shouldReceive('flush')->once()->passthru();
+        $manager->shouldReceive('flushTags')->once()->passthru();
 
         DB::transaction(function () {
             factory(Post::class, 5)->create();
@@ -106,7 +109,7 @@ class TransactionTest extends TestCase
 
         DB::commit();
 
-        $this->assertNull($this->getCacheWithTags(self::KEY, [self::TAG]));
+        $this->assertNull($this->getCacheWithTags($this->key(), [self::TAG]));
         $this->assertCount(2, Post::get());
     }
 }

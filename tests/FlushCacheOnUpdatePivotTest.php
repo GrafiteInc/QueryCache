@@ -10,7 +10,7 @@ class FlushCacheOnUpdatePivotTest extends TestCase
 {
     public function test_belongs_to_many()
     {
-        $key = 'qc:sqlitegetselect "roles".*, "role_user"."user_id" as "pivot_user_id", "role_user"."role_id" as "pivot_role_id" from "roles" inner join "role_user" on "roles"."id" = "role_user"."role_id" where "role_user"."user_id" = ?a:1:{i:0;i:1;}';
+        $key = $this->queryKey('getselect "roles".*, "role_user"."user_id" as "pivot_user_id", "role_user"."role_id" as "pivot_role_id" from "roles" inner join "role_user" on "roles"."id" = "role_user"."role_id" where "role_user"."user_id" = ?a:1:{i:0;i:1;}');
 
         $user = factory(User::class)->create();
         $role = factory(Role::class)->create();
@@ -53,7 +53,7 @@ class FlushCacheOnUpdatePivotTest extends TestCase
 
     public function test_belongs_to_many_with_sync()
     {
-        $key = 'qc:sqlitegetselect "roles".*, "role_user"."user_id" as "pivot_user_id", "role_user"."role_id" as "pivot_role_id" from "roles" inner join "role_user" on "roles"."id" = "role_user"."role_id" where "role_user"."user_id" = ?a:1:{i:0;i:1;}';
+        $key = $this->queryKey('getselect "roles".*, "role_user"."user_id" as "pivot_user_id", "role_user"."role_id" as "pivot_role_id" from "roles" inner join "role_user" on "roles"."id" = "role_user"."role_id" where "role_user"."user_id" = ?a:1:{i:0;i:1;}');
 
         $user = factory(User::class)->create();
         $role = factory(Role::class)->create();
