@@ -3,6 +3,32 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Semantic Versioning](http://semver.org/).
 ----
 
+## [v2.0.0] - 2026-12-07
+
+### Fix
+- initialize tag versions atomically
+- keep bindings out of plain-text cache keys
+
+### Test
+- run the suite on the cache store CACHE_DRIVER names
+- cover database and tenant cache isolation
+- adapt cache helpers and assertions to namespaced keys
+
+### Feature
+- enable stampede protection by default with configurable lock
+- skip cache for bulk reads by default
+- make versioned invalidation the default
+- use versioned invalidation for stores without tags
+- namespace keys and tags by database connection
+
+### Performance
+- register one flush callback per transaction
+- only load detach IDs when model listeners need them
+
+### Docs
+- document bulk read bypass and plain-text keys
+- document multi-database and tenant cache namespaces
+
 ## [v1.7.0] - 2026-11-28
 
 ### Test
