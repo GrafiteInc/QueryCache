@@ -9,6 +9,7 @@ use Grafite\QueryCache\Test\Models\Role;
 use Grafite\QueryCache\Test\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 
 class PerformanceTest extends TestCase
 {
@@ -184,6 +185,67 @@ class PerformanceTest extends TestCase
         $this->assertSame(4, $user->roles()->detach());
         $this->assertSame(0, DB::table('role_user')->count());
         $this->assertEqualsCanonicalizing([...$roles->pluck('id')->all(), 99], $detached);
+    }
+
+    public function test_detaching_everything_without_id_listeners_runs_a_single_delete()
+    {
+        $user = factory(User::class)->create();
+        $user->roles()->attach(factory(Role::class, 3)->create()->pluck('id')->all());
+
+        $queries = $this->queryLog(fn () => $this->assertSame(3, $user->roles()->detach()));
+
+        $this->assertCount(1, $queries);
+        $this->assertStringStartsWith('delete', strtolower($queries[0]['query']));
+        $this->assertSame(0, DB::table('role_user')->count());
+    }
+
+    public function test_wildcard_listeners_do_not_force_loading_detach_ids()
+    {
+        $user = factory(User::class)->create();
+        $user->roles()->attach(factory(Role::class, 3)->create()->pluck('id')->all());
+
+        $detached = null;
+        Event::listen('eloquent.*', function ($event, $payload) use (&$detached) {
+            if ($event === 'eloquent.pivotDetached: '.User::class) {
+                $detached = $payload[2];
+            }
+        });
+
+        $this->assertSame(1, $this->countQueries(fn () => $user->roles()->detach()));
+        $this->assertSame([], $detached);
+        $this->assertSame(0, DB::table('role_user')->count());
+    }
+
+    public function test_a_pivot_detaching_listener_can_halt_detaching_everything()
+    {
+        $user = factory(User::class)->create();
+        $roles = factory(Role::class, 3)->create();
+        $user->roles()->attach($roles->pluck('id')->all());
+
+        $detaching = null;
+        User::pivotDetaching(function ($model, $relation, $ids) use (&$detaching) {
+            $detaching = $ids;
+
+            return false;
+        });
+
+        $this->assertFalse($user->roles()->detach());
+        $this->assertEqualsCanonicalizing($roles->pluck('id')->all(), $detaching);
+        $this->assertSame(3, DB::table('role_user')->count());
+    }
+
+    private function queryLog(callable $callback): array
+    {
+        DB::connection()->flushQueryLog();
+        DB::connection()->enableQueryLog();
+
+        $callback();
+
+        $log = DB::connection()->getQueryLog();
+
+        DB::connection()->disableQueryLog();
+
+        return $log;
     }
 
     public function test_a_model_with_its_own_booted_hook_still_invalidates()

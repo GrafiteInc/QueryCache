@@ -58,6 +58,18 @@ Post::dontCache()->chunk(1000, function ($posts) {
 
 `pluck()` and `exists()` / `doesntExist()` are cached like `get()`.
 
+### Pivot events
+
+`belongsToMany` and `morphToMany` relations fire `pivotAttaching`, `pivotAttached`, `pivotDetaching`, `pivotDetached`, `pivotUpdating` and `pivotUpdated` on the parent model. Listeners receive `($model, $relatedClass, $ids, $idsAttributes)`:
+
+```php
+User::pivotDetached(function ($user, $relatedClass, $ids) {
+    // ...
+});
+```
+
+`detach()` with no IDs runs a single `DELETE`. The detached IDs are read only when the parent model has a `pivotDetaching` or `pivotDetached` listener of its own, and that read loads every related ID into memory, so avoid those listeners on very large relationships. Without one, and for wildcard (`eloquent.*`) listeners, `$ids` is `[]`.
+
 ### Invalidation mode
 
 By default (`'invalidation' => 'versioned'`), each cache tag has a version that is part of every cache key. A model write just bumps the version, which is O(1) on any store and never touches unrelated cache entries. Tradeoffs:
