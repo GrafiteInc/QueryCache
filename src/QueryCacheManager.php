@@ -6,7 +6,10 @@ use Closure;
 use Illuminate\Cache\Repository;
 use Illuminate\Database\Connection;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\DatabaseTransactionRecord;
+use Illuminate\Database\DatabaseTransactionsManager;
 use RuntimeException;
+use WeakMap;
 
 /**
  * Request-scoped state shared by every cacheable query: the resolved config,
@@ -73,6 +76,15 @@ class QueryCacheManager
     protected array $pending = [];
 
     /**
+     * Transactions that already hold a flush callback, mapped to the
+     * connection names it flushes. Weak, so a marker goes away with its
+     * transaction once that commits or rolls back.
+     *
+     * @var WeakMap<DatabaseTransactionRecord, array<string, true>>
+     */
+    protected WeakMap $registered;
+
+    /**
      * The application's cache namespace resolver (the current tenant, for
      * example). Static so one registration at boot covers every request.
      *
@@ -96,6 +108,8 @@ class QueryCacheManager
             'invalidation' => 'versioned',
             'flush_store_without_tags' => false,
         ];
+
+        $this->registered = new WeakMap;
     }
 
     /**
@@ -422,15 +436,44 @@ class QueryCacheManager
             $this->pending[$name][$tag] = true;
         }
 
-        // Every write registers a callback so a rolled back savepoint cannot
-        // drop the flush owed by the outer transaction; only the first one to
-        // run after commit has any work left to do.
+        // A callback runs only when its transaction and every enclosing one
+        // commit, and a rollback discards it. So a write is covered when its
+        // transaction or an enclosing one already holds a callback: that one
+        // either runs, or it rolls back along with the write. Registering
+        // once per transaction keeps a large import from piling up a callback
+        // per row, while a rolled back savepoint still cannot take the outer
+        // transaction's flush with it.
+        $transaction = $this->transactionsManager($connection)?->callbackApplicableTransactions()->last();
+
+        for ($holder = $transaction; $holder; $holder = $holder->parent) {
+            if (isset($this->registered[$holder][$name])) {
+                return;
+            }
+        }
+
         try {
             $connection->afterCommit(fn () => $this->flushPending($name));
         } catch (RuntimeException $e) {
             // No transaction manager to defer to, so flush right away.
             $this->flushPending($name);
+
+            return;
         }
+
+        if ($transaction instanceof DatabaseTransactionRecord) {
+            $this->registered[$transaction] = ($this->registered[$transaction] ?? []) + [$name => true];
+        }
+    }
+
+    /**
+     * The transactions manager the connection hands its after-commit
+     * callbacks to. Laravel offers no getter for it.
+     */
+    protected function transactionsManager(Connection $connection): ?DatabaseTransactionsManager
+    {
+        $manager = (fn () => $this->transactionsManager ?? null)->call($connection);
+
+        return $manager instanceof DatabaseTransactionsManager ? $manager : null;
     }
 
     /**
